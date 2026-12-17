@@ -91,6 +91,16 @@ t('Nährwerte landen nicht auf der Einkaufsliste', () => {
   assert.deepEqual(r.ingredients.map(line), ['200 g Magerquark', '30 g Proteinpulver']);
 });
 
+t('Videoantwort: fehlende Mengen bleiben leer, Schätzung nur auf Wunsch', () => {
+  const r = P.fromVideo('```json\n' + JSON.stringify({ rezept: true, titel: 'Apfel-Streuselkuchen', portionen: '12', zutaten: [{ gruppe: 'Mürbteig', menge: '', ueblich: '300 g', name: 'Mehl' }, { gruppe: 'Creme', menge: '500 g', name: 'Topfen' }, { gruppe: 'Mürbteig', menge: '', ueblich: '1 Prise', name: 'Salz' }, { name: '' }, null], schritte: ['Mehl und Salz mischen.', 5, null] }) + '\n```');
+  assert.deepEqual(r.ingredients.map(i => i.group + '/' + line(i)), ['Mürbteig/Mehl', 'Mürbteig/Salz', 'Creme/500 g Topfen']);
+  assert.equal(r.missing, 2); assert.equal(r.servings, 12);
+  const u = P.withUsual(r.ingredients);
+  assert.deepEqual(u.map(line), ['300 g Mehl (geschätzt)', '1 Prise Salz (geschätzt)', '500 g Topfen']);
+  const b = P.toBring(u, 1, catalog); assert.equal(b[0].label, 'Mehl'); assert.equal(b[0].spec, '300 g');
+  assert.equal(P.fromVideo('{"rezept":false}'), null); assert.equal(P.fromVideo('Unsinn'), null); assert.equal(P.fromVideo('{"zutaten":[]}'), null);
+});
+
 t('Kein Rezept im Text', () => {
   const r = run('Was man mit Blätterteig alles machen kann. #food');
   assert.equal(r.ingredients.length, 0);

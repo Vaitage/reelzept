@@ -48,7 +48,9 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private WebView ui;
     private PostReader post;
-    private Secret secret;
+    private Secret secret, geminiKey;
+    private Uri sharedVideo;
+    private volatile int job;
     private Bring bring;
     private String shared;
     private boolean loaded;
@@ -58,7 +60,8 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        secret = new Secret(this);
+        secret = new Secret(this, "bring");
+        geminiKey = new Secret(this, "gemini");
         bring = new Bring("https://api.getbring.com/rest/", secret);
         root = new FrameLayout(this);
         ui = new WebView(this);
@@ -80,7 +83,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         keep(i);
-        if (shared != null) {
+        if (shared != null || (sharedVideo != null && Intent.ACTION_SEND.equals(i.getAction()))) {
             post.cancel();
             if (loaded) ui.evaluateJavascript("App.shared()", null);
         }
@@ -89,6 +92,8 @@ public class MainActivity extends Activity {
     private void keep(Intent i) {
         if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         CharSequence t = null;
+        Uri v = i.getType() != null && i.getType().startsWith("video/") ? (Uri) i.getParcelableExtra(Intent.EXTRA_STREAM) : null;
+        if (v != null && "content".equals(v.getScheme())) { sharedVideo = v; shared = "video:"; return; }
         if (Intent.ACTION_SEND.equals(i.getAction())) t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
         else if ("android.intent.action.PROCESS_TEXT".equals(i.getAction())) t = i.getCharSequenceExtra("android.intent.extra.PROCESS_TEXT");
         if (t != null && t.length() > 0) shared = t.length() > 20000 ? t.subSequence(0, 20000).toString() : t.toString();
@@ -183,7 +188,7 @@ public class MainActivity extends Activity {
         public void call(final int id, final String method, String args) {
             final JSONObject a;
             try { a = new JSONObject(args); } catch (Exception e) { fail(id, e); return; }
-            if (method.matches("readPost|openPost|cancelPost|takeShared|shareText|openUrl|openBring|exportBackup|importBackup")) {
+            if (method.matches("readPost|findVideo|openPost|cancelPost|takeShared|shareText|openUrl|openBring|exportBackup|importBackup")) {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() { try { onUi(id, method, a); } catch (Exception e) { fail(id, e); } }
@@ -203,9 +208,10 @@ public class MainActivity extends Activity {
             shared = null;
             reply(id, true, t == null ? "null" : JSONObject.quote(t));
         } else if (method.equals("cancelPost")) {
+            job++;
             post.close();
             reply(id, true, "true");
-        } else if (method.equals("readPost") || method.equals("openPost")) {
+        } else if (method.equals("readPost") || method.equals("findVideo") || method.equals("openPost")) {
             PostReader.Done d = new PostReader.Done() {
                 @Override
                 public void ok(String json) { reply(id, true, json); }
@@ -214,6 +220,7 @@ public class MainActivity extends Activity {
                 public void fail(String why) { reply(id, false, JSONObject.quote(why)); }
             };
             if (method.equals("readPost")) post.read(web(a.getString("url")), d);
+            else if (method.equals("findVideo")) post.video(web(a.getString("url")), d);
             else post.open(web(a.getString("url")), dark(), d);
         } else if (method.equals("shareText")) {
             Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, a.getString("text")).putExtra(Intent.EXTRA_SUBJECT, a.optString("title"));
@@ -248,7 +255,7 @@ public class MainActivity extends Activity {
             PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
             String s = secret.get();
             return new JSONObject().put("version", p.versionName).put("versionCode", p.versionCode).put("dark", dark())
-                    .put("bring", s != null).put("bringMail", s == null ? "" : new JSONObject(s).optString("mail")).toString();
+                    .put("gemini", geminiKey.get() != null).put("bring", s != null).put("bringMail", s == null ? "" : new JSONObject(s).optString("mail")).toString();
         }
         if (method.equals("load")) return load();
         if (method.equals("save")) {
@@ -268,9 +275,62 @@ public class MainActivity extends Activity {
         if (method.equals("bringLogout")) { secret.set(null); return "true"; }
         if (method.equals("bringLists")) return bring.lists().toString();
         if (method.equals("bringAdd")) { bring.add(a.getString("list"), a.getJSONArray("items")); return "true"; }
+        if (method.equals("geminiKey")) {
+            String k = a.optString("key").trim();
+            if (k.length() > 0) {
+                if (!k.matches("[A-Za-z0-9_.-]{20,200}")) throw new IOException("geminikey");
+                new Gemini(GEMINI, k).check();
+            }
+            geminiKey.set(k.length() == 0 ? null : k);
+            return "true";
+        }
+        if (method.equals("analyse")) return analyse(a);
         if (method.equals("checkUpdate")) return update().toString();
         if (method.equals("installUpdate")) { install(); return "true"; }
         throw new IOException("Unbekannter Aufruf");
+    }
+
+    /* ---------- Video auswerten ---------- */
+    private static final String GEMINI = "https://generativelanguage.googleapis.com/";
+
+    private String analyse(JSONObject a) throws Exception {
+        final int mine = ++job;
+        String k = geminiKey.get();
+        if (k == null) throw new IOException("geminikey");
+        Gemini.Progress p = new Gemini.Progress() {
+            @Override
+            public void say(final String t) throws IOException {
+                if (mine != job) throw new IOException("abgebrochen");
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() { if (!isDestroyed()) ui.evaluateJavascript("App.progress(" + JSONObject.quote(t) + ")", null); }
+                });
+            }
+        };
+        File dir = new File(getCacheDir(), "video" + mine);
+        try {
+            Video.Result v;
+            JSONArray urls = a.optJSONArray("videos");
+            if (urls != null) {
+                p.say("Ich hole das Video …");
+                java.util.List<String> l = new java.util.ArrayList<String>();
+                for (int i = 0; i < urls.length(); i++) l.add(urls.getString(i));
+                v = Video.load(l, post.agent, dir);
+            } else {
+                if (sharedVideo == null) throw new IOException("Bitte teile das Video noch einmal.");
+                p.say("Ich öffne das Video …");
+                dir.mkdirs();
+                InputStream in = getContentResolver().openInputStream(sharedVideo);
+                if (in == null) throw new IOException("Das Video lässt sich nicht lesen.");
+                String type = getContentResolver().getType(sharedVideo);
+                v = Video.result(new File(dir, "v.mp4"), type != null && type.matches("video/(mp4|webm|3gpp|mpeg)") ? type : "video/mp4");
+                Video.copy(in, v.file);
+            }
+            return JSONObject.quote(new Gemini(GEMINI, k).analyse(v.file, v.mime, a.getString("prompt"), p));
+        } finally {
+            Video.clear(dir);
+            dir.delete();
+        }
     }
 
     /* ---------- Speicher ---------- */

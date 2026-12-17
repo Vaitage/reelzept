@@ -18,10 +18,14 @@ final class Http {
     }
 
     static Reply send(String method, String url, Map<String, String> headers, String type, byte[] data, int maxBytes) throws IOException {
+        return send(method, url, headers, type, data, maxBytes, 30000);
+    }
+
+    static Reply send(String method, String url, Map<String, String> headers, String type, byte[] data, int maxBytes, int wait) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
             c.setConnectTimeout(15000);
-            c.setReadTimeout(30000);
+            c.setReadTimeout(wait);
             c.setRequestMethod(method);
             c.setUseCaches(false);
             if (headers != null) for (Map.Entry<String, String> h : headers.entrySet()) c.setRequestProperty(h.getKey(), h.getValue());

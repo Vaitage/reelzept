@@ -63,3 +63,4 @@ ol.steps li:before{content:counter(s);position:absolute;left:0;top:-1px;width:27
 @keyframes r{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:4s}#toast{transition:none}}
 .gap{height:10px}
+.note .btn.alt{background:var(--card)}

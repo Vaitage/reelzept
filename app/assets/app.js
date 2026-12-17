@@ -58,6 +58,8 @@
     if (m === 'offline') return 'Keine Internetverbindung.';
     if (m === 'timeout') return 'Die Seite hat nicht rechtzeitig geantwortet.';
     if (m === 'login') return 'E-Mail oder Passwort stimmt nicht.';
+    if (m === 'geminikey') return 'Google nimmt den Gemini-Schlüssel nicht an. Prüfe ihn in den Einstellungen.';
+    if (m.indexOf('novideo') === 0) return 'An das Video selbst komme ich bei diesem Beitrag nicht heran' + m.slice(7) + '.';
     if (m === 'relogin') return 'Bitte neu bei Bring anmelden.';
     return m;
   }
@@ -127,6 +129,7 @@
   }
   function takeShared() { nat('takeShared').then(function (t) { if (t) { goHome(); intake(t); } }); }
   function intake(text) {
+    if (text === 'video:') return watch({}, null);
     var m = text.match(/https?:\/\/[^\s]+/), rest = text.replace(/https?:\/\/[^\s]+/g, '').trim();
     var parsed = rest.length > 40 ? P.parse(rest) : null;
     if (parsed && (parsed.ingredients.length >= 2 || !m)) return review(parsed, { url: m ? cleanUrl(m[0]) : '' });
@@ -152,9 +155,14 @@
   }
   function take(found, url) {
     var p = P.parse(P.pickText(found), { author: found.author });
-    if (!p.ingredients.length) return replace(failed(url, '', p));
+    if (found.url && !/\/login|\/embed\/|checkpoint/.test(found.url)) found.real = found.url.replace(/[?&](?:mibextid|fbclid|igsh|rdid|share_url)=[^#]*/, '');
+    found.link = url;
+    if (!p.ingredients.length) return info.gemini ? watch(found, p, true) : replace(failed(url, '', p, found));
     var r = Object.assign(blank(), p, { url: url, author: found.author || '', isNew: true });
-    replace(editor(r));
+    replace(editor(r, found));
+    picture(r, found);
+  }
+  function picture(r, found) {
     if (found.image) nat('saveImage', { url: found.image, id: r.id }).then(function () {
       r.image = r.id;
       var kept = find(r.id);
@@ -162,14 +170,53 @@
       else nat('deleteImage', { id: r.id });
     }, function () { });
   }
-  function failed(url, why, p) {
+  /* Video ansehen lassen: entweder aus dem Beitrag oder ein direkt geteiltes Video */
+  function watch(found, p, instead) {
+    if (!info.gemini) return keyForm(openSheet(), function () { watch(found, p, instead); });
+    var stop = false, screen = {
+      leave: function () { stop = true; nat('cancelPost'); return true; },
+      draw: function () {
+        view.append(h('div', { class: 'bar' }, iconBtn('back', 'Abbrechen', back)), h('div', { class: 'empty' }, h('div', { class: 'spin' }), h('h2', {}, 'Ich werte das Video aus …'),
+          h('p', { class: 'dim', id: 'progress', role: 'status' }, found.link ? 'Ich suche das Video im Beitrag …' : 'Ich öffne das Video …'), h('p', { class: 'dim small' }, 'Das kann eine Minute dauern. Lass die App so lange offen.')));
+      }
+    };
+    if (instead) replace(screen); else push(screen);
+    var caption = found.link ? P.pickText(found) : '';
+    (found.link ? nat('findVideo', { url: found.real || found.link }) : Promise.resolve(null)).then(function (v) {
+      if (stop) throw new Error('abgebrochen');
+      return nat('analyse', { videos: v || undefined, prompt: P.videoPrompt(caption) });
+    }).then(function (answer) {
+      if (stop) return;
+      var q = P.fromVideo(answer);
+      if (!q) return replace(failed(found.link || '', '', p, found, 'In diesem Video hat Gemini kein Rezept erkannt.'));
+      var r = Object.assign(blank(), q, { tags: p && p.tags || [], url: found.link || '', author: found.author || '', isNew: true });
+      delete r.missing;
+      replace(editor(r, null, q));
+      picture(r, found);
+    }).catch(function (e) { if (!stop) replace(failed(found.link || '', errText(e), p, found, '', true)); });
+  }
+  function keyForm(d, done) {
+    var k = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Schlüssel einfügen', 'aria-label': 'Gemini-Schlüssel' }), err = h('p', { class: 'small', role: 'alert' });
+    var b = btn('Prüfen und speichern', function () {
+      if (!k.value.trim()) return;
+      b.disabled = true; err.textContent = '';
+      nat('geminiKey', { key: k.value.trim() }).then(function () { info.gemini = true; k.value = ''; closeSheet(); done(); }, function (e) { b.disabled = false; err.textContent = e.message === 'geminikey' ? 'Google nimmt diesen Schlüssel nicht an. Kopiere ihn noch einmal vollständig.' : errText(e); });
+    });
+    d.textContent = '';
+    d.append(h('h2', {}, 'Videos auswerten lassen'), h('p', {}, 'Google Gemini hört sich das Video an und schreibt das Rezept auf. Dafür brauchst du einmalig einen kostenlosen Schlüssel.'),
+      btn('Schlüssel bei Google holen', function () { nat('openUrl', { url: 'https://aistudio.google.com/apikey' }).catch(function (e) { toast(errText(e)); }); }, 'alt'), h('div', { class: 'gap' }), k, err, b,
+      h('div', { class: 'gap' }), h('p', { class: 'dim small' }, 'Das Video wird zu Google hochgeladen und nach der Auswertung gelöscht. In der Gratis-Stufe darf Google Inhalte zur Verbesserung seiner Produkte nutzen. Teile also keine privaten Videos. Der Schlüssel bleibt verschlüsselt auf dem Handy.'));
+  }
+  function failed(url, why, p, found, title, tried) {
     return {
       draw: function () {
         view.append(h('div', { class: 'bar' }, iconBtn('back', 'Zurück', back)), h('div', { class: 'empty' },
-          h('h2', {}, why ? 'Der Beitrag ließ sich nicht lesen' : 'Keine Zutaten im Beitragstext'),
-          h('p', {}, why || 'Vielleicht steht das Rezept nur im Video oder in den Kommentaren.'),
-          h('p', { class: 'dim' }, 'Öffne den Beitrag, klappe den Text mit „mehr“ auf und tippe oben auf „Text übernehmen“. Du kannst auch nur das Rezept markieren.'),
-          btn('Beitrag öffnen', function () {
+          h('h2', {}, title || (tried ? 'Das Video ließ sich nicht auswerten' : why ? 'Der Beitrag ließ sich nicht lesen' : 'Keine Zutaten im Beitragstext')),
+          h('p', {}, why || (title ? 'Vielleicht steht es in den Kommentaren.' : 'Vielleicht wird das Rezept nur im Video gesagt.')),
+          found ? btn(tried || title ? 'Noch einmal versuchen' : 'Video auswerten', function () { watch(found, p, true); }) : null,
+          tried ? h('p', { class: 'note small' }, 'Ausweg: Nimm das Reel mit der Bildschirmaufnahme samt Ton auf und teile die Aufnahme mit Reelzept.') : null,
+          url ? h('p', { class: 'dim' }, 'Steht das Rezept doch im Text? Öffne den Beitrag, klappe den Text mit „mehr“ auf und tippe oben auf „Text übernehmen“. Du kannst auch nur das Rezept markieren.') : null,
+          url && btn('Beitrag öffnen', function () {
             nat('openPost', { url: url }).then(function (f) {
               if (!f) return;
               var q = f.selection ? P.parse(f.selection, { author: f.author }) : P.parse(P.pickText(f), { author: f.author });
@@ -177,7 +224,7 @@
               var r = Object.assign(blank(), q, { url: url, author: f.author || '', isNew: true });
               replace(editor(r));
             }, function (e) { toast(errText(e)); });
-          }),
+          }, found ? 'alt' : ''),
           btn('Text einfügen', addSheet, 'alt'),
           btn('Von Hand eintragen', function () { replace(editor(Object.assign(blank(), p || {}, { url: url, isNew: true }))); }, 'alt')));
       }
@@ -185,7 +232,7 @@
   }
 
   /* ---------- Bearbeiten ---------- */
-  function editor(r) {
+  function editor(r, found, vid) {
     var title = h('input', { value: r.title, placeholder: 'Name des Rezepts', id: 'f1' }),
       desc = grow(h('textarea', { rows: 2, value: r.description, id: 'f2' })),
       serv = h('input', { type: 'number', inputmode: 'numeric', min: 1, max: 99, value: r.servings || '', placeholder: 'z. B. 4', id: 'f3' }),
@@ -206,6 +253,17 @@
       draw: function () {
         view.append(h('div', { class: 'bar' }, iconBtn('back', 'Zurück', back)), pic, h('h1', {}, r.isNew ? 'Kurz prüfen' : 'Bearbeiten'));
         s.showImage();
+        if (vid && vid.missing) {
+          var box = h('div', { class: 'note' }, h('p', {}, vid.missing === 1 ? 'Bei einer Zutat nennt das Video keine Menge.' : 'Bei ' + vid.missing + ' Zutaten nennt das Video keine Menge.'), btn('Übliche Mengen einsetzen', function () {
+            ing.value = P.ingredientsToText(P.withUsual(P.textToIngredients(ing.value).map(function (i) {
+              var o = i.qty == null && r.ingredients.find(function (x) { return x.name === i.name && x.usual; });
+              if (o) i.usual = o.usual;
+              return i;
+            }))); ing.dispatchEvent(new Event('input', { bubbles: true })); box.textContent = 'Die geschätzten Mengen sind mit „(geschätzt)“ markiert.';
+          }, 'alt'));
+          view.append(box);
+        }
+        if (found && found.link) view.append(btn('Stattdessen das Video auswerten', function () { watch(found, r, true); }, 'alt'));
         function f(id, label, el, hint) { view.append(h('label', { class: 'f', for: id }, label)); if (hint) view.append(h('p', { class: 'small dim' }, hint)); view.append(el); }
         f('f1', 'Name', title);
         f('f4', 'Zutaten', ing, 'Eine Zutat pro Zeile. Zwischenüberschriften enden mit Doppelpunkt.');
@@ -342,6 +400,9 @@
       view.append(h('div', { class: 'bar' }, iconBtn('back', 'Zurück', back)), h('h1', {}, 'Einstellungen'), h('h2', {}, 'Bring'));
       if (info.bring) view.append(h('p', { class: 'dim' }, 'Verbunden' + (info.bringMail ? ' als ' + info.bringMail : '') + '.'), btn('Abmelden', function () { nat('bringLogout').then(function () { info.bring = false; render(); }); }, 'alt'));
       else view.append(h('p', { class: 'dim' }, 'Noch nicht verbunden.'), btn('Mit Bring verbinden', function () { loginForm(openSheet(), function () { nat('info').then(function (i) { info = i; render(); toast('Mit Bring verbunden'); }); }); }));
+      view.append(h('h2', {}, 'Videos auswerten'));
+      if (info.gemini) view.append(h('p', { class: 'dim' }, 'Gemini ist eingerichtet. Reels ohne Rezept im Text werden automatisch ausgewertet.'), btn('Schlüssel entfernen', function () { nat('geminiKey', { key: '' }).then(function () { info.gemini = false; render(); }); }, 'alt'));
+      else view.append(h('p', { class: 'dim' }, 'Für Reels, in denen das Rezept nur gesagt wird.'), btn('Gemini einrichten', function () { keyForm(openSheet(), function () { render(); toast('Gemini ist eingerichtet'); }); }));
       view.append(h('h2', {}, 'Sicherung'), h('p', { class: 'dim' }, db.recipes.length + (db.recipes.length === 1 ? ' Rezept' : ' Rezepte') + ' auf diesem Handy. Die Sicherung ist eine Datei, die du überall ablegen kannst.'),
         btn('Sicherung speichern', function () { nat('exportBackup').then(function (ok) { if (ok) toast('Sicherung gespeichert'); }, function (e) { toast(errText(e)); }); }, 'alt'),
         btn('Sicherung einlesen', restore, 'alt'));

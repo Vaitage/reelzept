@@ -11,11 +11,13 @@ const cap = 'TEIL 4 | WINTERSALAT\nDen musst du unbedingt testen!\nREZEPT\nZUTAT
     return r.fulfill({ contentType: { html: 'text/html', css: 'text/css', js: 'application/javascript' }[f.split('.').pop()], body: fs.readFileSync(A + f) });
   });
   await p.addInitScript(cap => {
-    window.log = []; window.sharedText = ''; window.mode = 'ok'; window.bringOk = false;
+    window.log = []; window.sharedText = ''; window.mode = 'ok'; window.bringOk = false; window.gem = false; window.vmode = 'ok';
     window.Native = { call(id, m, a) {
       a = JSON.parse(a); log.push([m, a]);
-      const R = { info: () => ({ version: '1.0', versionCode: 1, bring: bringOk, dark: false }), load: () => null, save: () => true, takeShared: () => { const t = sharedText; sharedText = ''; return t || null; },
+      const R = { info: () => ({ version: '1.0', versionCode: 1, bring: bringOk, gemini: gem, dark: false }), load: () => null, save: () => true, takeShared: () => { const t = sharedText; sharedText = ''; return t || null; },
         readPost: () => { if (mode === 'leer') return { title: 'x', description: 'Nur ein Video ohne Rezept, schaut mal rein', texts: [] }; if (mode === 'offline') throw 'offline'; return { caption: cap, author: 'testkueche', image: 'https://x/y.jpg', texts: [] }; },
+        geminiKey: () => { if (a.key === 'schlecht') throw 'geminikey'; return true; }, findVideo: () => { if (vmode === 'weg') throw 'novideo'; return ['https://video.fbcdn.net/a.mp4']; },
+        analyse: () => JSON.stringify({ rezept: vmode !== 'kein', titel: 'Apfel-Streuselkuchen', beschreibung: 'Mit Topfencreme.', portionen: 12, zutaten: [{ gruppe: 'Mürbteig', menge: '', ueblich: '300 g', name: 'Mehl' }, { gruppe: 'Mürbteig', menge: '', ueblich: '1 Prise', name: 'Salz' }, { gruppe: 'Creme', menge: '500 g', name: 'Topfen' }], schritte: ['Mehl und Salz mischen.'] }),
         bringLogin: () => { if (a.password !== 'gut') throw 'login'; return true; }, bringLists: () => [{ listUuid: 'l1', name: 'Zuhause' }, { listUuid: 'l2', name: 'Feier' }],
         checkUpdate: () => ({ versionCode: window.newer || 1, versionName: '1.1', notes: 'Kleine Verbesserungen.' }) }[m] || (() => true);
       setTimeout(() => { try { App.cb(id, true, R()); } catch (e) { App.cb(id, false, e); } }, 30);
@@ -49,6 +51,18 @@ const cap = 'TEIL 4 | WINTERSALAT\nDen musst du unbedingt testen!\nREZEPT\nZUTAT
   await p.getByPlaceholder('Rezept oder Zutat suchen').fill('xyz'); await p.getByText('Nichts gefunden').waitFor(); await p.getByPlaceholder('Rezept oder Zutat suchen').fill('');
 
   await p.evaluate(() => mode = 'leer'); await share('https://www.facebook.com/share/r/1AbC/?mibextid=w'); await p.getByText('Keine Zutaten im Beitragstext').waitFor(); await s('kein-text');
+  // Video auswerten: Schlüssel einrichten, Rezept ohne Mengen, Schätzung auf Wunsch
+  await tap('Video auswerten'); await p.getByPlaceholder('Schlüssel einfügen').fill('schlecht'); await p.waitForTimeout(100); await s('gemini');
+  await tap('Prüfen und speichern'); await p.getByText('nimmt diesen Schlüssel nicht an').waitFor(); await p.getByPlaceholder('Schlüssel einfügen').fill('gut'); await tap('Prüfen und speichern');
+  await p.getByText('Bei 2 Zutaten nennt das Video keine Menge').waitFor(); await s('video-rezept');
+  const an = await p.evaluate(() => log.find(l => l[0] === 'analyse')[1]); assert(an.videos.length === 1 && an.prompt.includes('Nur ein Video ohne Rezept'));
+  assert.match(await p.locator('#f4').inputValue(), /^Mürbteig:\nMehl\nSalz\n\nCreme:\n500 g Topfen$/);
+  await p.locator('#f4').fill('Mürbteig:\nMehl\nSalz\nZimt'); await tap('Übliche Mengen einsetzen'); assert.equal(await p.locator('#f4').inputValue(), 'Mürbteig:\n300 g Mehl (geschätzt)\n1 Prise Salz (geschätzt)\nZimt');
+  await share('https://www.facebook.com/share/r/4/'); await p.getByText('Bei 2 Zutaten').waitFor(); // jetzt ohne Nachfrage
+  await p.evaluate(() => vmode = 'weg'); await share('https://www.facebook.com/share/r/5/'); await p.getByText('Das Video ließ sich nicht auswerten').waitFor(); await p.getByText('Bildschirmaufnahme').waitFor(); await s('video-fehler');
+  await p.evaluate(() => vmode = 'kein'); await tap('Noch einmal versuchen'); await p.getByText('kein Rezept erkannt').waitFor();
+  await p.evaluate(() => vmode = 'ok'); await share('video:'); await p.getByText('Bei 2 Zutaten').waitFor();
+  assert.equal(await p.evaluate(() => log.filter(l => l[0] === 'analyse').pop()[1].videos), undefined);
   await p.evaluate(() => mode = 'offline'); await share('https://www.facebook.com/share/r/2/'); await p.getByText('Keine Internetverbindung').waitFor();
 
   await share('Böse <img src=x onerror=alert(1)>\nZutaten\n200 g <b>Mehl</b>\n2 Eier\nZubereitung\nBacken bei 180 Grad'); await p.getByText('Kurz prüfen').waitFor();
@@ -66,6 +80,13 @@ const cap = 'TEIL 4 | WINTERSALAT\nDen musst du unbedingt testen!\nREZEPT\nZUTAT
   let r = await page('https://www.instagram.com/p/X1/embed/captioned/', '<img class="EmbeddedMediaImage" src="https://x/b.jpg"><div class="Caption"><a class="CaptionUsername">koch</a><br><br>Suppe<br>Zutaten<br>* 1 l Wasser<div class="CaptionComments">View all 53</div></div>');
   assert.equal(r.caption, 'Suppe\nZutaten\n* 1 l Wasser'); assert.equal(r.author, 'koch'); assert(r.ready && r.image);
   r = await page('https://www.facebook.com/reel/1', '<meta property="og:description" content="Pizza 200 g Mehl 100 ml Wasser…"><div><div><span>Pizza 200 g Mehl 100 ml Wasser 1 TL Salz Alles kneten</span></div><button>Mehr</button></div><div><span>Torte 3 Eier 200 g Zucker 300 g Mehl 5 EL Kakao und noch viel mehr Text</span></div>');
+  // Videoadresse: die des geteilten Reels, nicht die des nächsten; eingeklappter Text wird geöffnet
+  const J = (id, u) => `{"id":"${id}","x":{"browser_native_hd_url":"https:\\/\\/video.fbcdn.net\\/${u}_hd.mp4?a=1\\u0026b=2","browser_native_sd_url":"https:\\/\\/video.fbcdn.net\\/${u}_sd.mp4?a=1\\u0026b=2"}}`;
+  let v = await page('https://www.facebook.com/reel/232775606', `<script type="application/json">[${J('999', 'fremd')},"${'x'.repeat(9000)}",${J('232775606', 'richtig')}]</script><div role="button" onclick="this.remove()">See more</div>`);
+  assert.equal(v.ready, false); v = await q.evaluate(ex);
+  assert.deepEqual(v.videos, ['https://video.fbcdn.net/richtig_sd.mp4?a=1&b=2', 'https://video.fbcdn.net/richtig_hd.mp4?a=1&b=2']);
+  v = await page('https://www.instagram.com/p/ABCde12/embed/captioned/', '<script>f("{\\"shortcode\\":\\"ABCde12\\",\\"video_url\\":\\"https:\\\\\\/\\\\\\/x.cdninstagram.com\\\\\\/v.mp4?c=1\\\\u0026d=2\\"}")</script><div class="Caption">Hallo</div>');
+  assert.deepEqual(v.videos, ['https://x.cdninstagram.com/v.mp4?c=1&d=2']);
   await p.addScriptTag({ url: 'parser.js' });
   assert.match(await p.evaluate(r => Parser.pickText(r), r), /^Pizza 200 g Mehl 100 ml Wasser 1 TL Salz Alles kneten/);
   assert.deepEqual(errs, []); console.log('Oberfläche: alles in Ordnung'); await b.close();

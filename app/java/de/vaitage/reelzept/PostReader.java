@@ -9,12 +9,18 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.ValueCallback;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -37,6 +43,10 @@ final class PostReader {
     private Done done;
     private long until;
     private String lastError;
+    private boolean forVideo;
+    private List<String> pages = new ArrayList<String>();
+    private final Set<String> seen = Collections.synchronizedSet(new LinkedHashSet<String>());
+    String agent = "Mozilla/5.0";
 
     PostReader(Activity act, FrameLayout root, String script) {
         this.act = act;
@@ -62,7 +72,11 @@ final class PostReader {
         s.setLoadWithOverviewMode(true);
         Matcher v = Pattern.compile("Chrome/([\\d.]+)").matcher(s.getUserAgentString());
         // Desktop-Ansicht: dort steht der ganze Beitragstext auf der Seite
-        if (hidden) s.setUserAgentString(String.format(DESKTOP, v.find() ? v.group(1) : "130.0.0.0"));
+        if (hidden) {
+            agent = String.format(DESKTOP, v.find() ? v.group(1) : "130.0.0.0");
+            s.setUserAgentString(agent);
+            s.setMediaPlaybackRequiresUserGesture(!forVideo); // das Skript schaltet stumm
+        }
         w.setWebViewClient(new WebViewClient() {
             @Override
             @SuppressWarnings("deprecation")
@@ -70,10 +84,17 @@ final class PostReader {
 
             @Override
             public void onPageFinished(WebView v, String url) {
-                if (hidden && v == web && url.indexOf("/embed/") < 0) {
+                if (hidden && !forVideo && v == web && url.indexOf("/embed/") < 0) {
                     String e = embed(url); // Kurzlinks (/share/...) landen erst hier beim echten Beitrag
                     if (e != null) v.loadUrl(e);
                 }
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                String u = r.getUrl().toString(), p = r.getUrl().getPath();
+                if (forVideo && p != null && p.endsWith(".mp4") && seen.size() < 6) seen.add(u.replaceAll("&byte(?:start|end)=\\d+", ""));
+                return null;
             }
 
             @Override
@@ -86,13 +107,32 @@ final class PostReader {
 
     void read(String url, Done d) {
         close();
+        forVideo = false;
+        String e = embed(url);
+        start(e != null ? e : url, 25000, d);
+    }
+
+    /** Sucht die Videoadresse: bei Instagram erst in der Einbettung, dann auf der Beitragsseite. */
+    void video(String url, Done d) {
+        close();
+        forVideo = true;
+        pages = new ArrayList<String>();
+        String e = embed(url);
+        if (e != null) {
+            pages.add(e);
+            pages.add(e.replace("/p/", "/reel/").replace("embed/captioned/", ""));
+        } else pages.add(url);
+        start(pages.remove(0), 15000, d);
+    }
+
+    private void start(String url, int wait, Done d) {
         done = d;
         lastError = null;
+        seen.clear();
         web = create(true);
         root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1)); // liegt unter der Oberfläche
-        until = System.currentTimeMillis() + 25000;
-        String e = embed(url);
-        web.loadUrl(e != null ? e : url);
+        until = System.currentTimeMillis() + wait;
+        web.loadUrl(url);
         h.postDelayed(poll, 900);
     }
 
@@ -107,6 +147,7 @@ final class PostReader {
                 public void onReceiveValue(String r) {
                     if (w != web || done == null) return;
                     boolean late = System.currentTimeMillis() > until;
+                    if (forVideo) { videoStep(r, late); return; }
                     boolean ready = r != null && r.contains("\"ready\":true");
                     if (ready || (late && r != null && !"null".equals(r))) {
                         Done d = done;
@@ -122,6 +163,28 @@ final class PostReader {
         }
     };
 
+    private void videoStep(String r, boolean late) {
+        java.util.List<String> all = new ArrayList<String>();
+        try {
+            org.json.JSONArray v = new org.json.JSONObject(r).getJSONArray("videos");
+            for (int i = 0; i < v.length(); i++) all.add(v.getString(i));
+        } catch (org.json.JSONException e) { /* Seite noch nicht so weit */ }
+        synchronized (seen) { all.addAll(seen); }
+        // direkte Adressen sofort nehmen; abgefangene Spuren erst sammeln (Bild und Ton kommen getrennt)
+        if (all.size() > seen.size() || (late && !all.isEmpty())) {
+            Done d = done;
+            close();
+            d.ok(new org.json.JSONArray(all).toString());
+        } else if (!late) h.postDelayed(poll, 800);
+        else if (!pages.isEmpty()) {
+            Done d = done;
+            List<String> rest = pages;
+            close();
+            pages = rest;
+            start(pages.remove(0), 15000, d);
+        } else fail("novideo");
+    }
+
     private final Runnable giveUp = new Runnable() {
         @Override
         public void run() { if (done != null && shown == null) fail("timeout"); }
@@ -136,6 +199,7 @@ final class PostReader {
     /** Beitrag sichtbar öffnen, z. B. um sich anzumelden oder den Text aufzuklappen. */
     void open(String url, boolean dark, Done d) {
         close();
+        forVideo = false;
         done = d;
         web = create(false);
         shown = new LinearLayout(act);

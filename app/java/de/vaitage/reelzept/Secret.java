@@ -11,13 +11,13 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** Legt die Bring-Sitzung verschlüsselt ab; der Schlüssel bleibt im Android-Schlüsselspeicher. */
+/** Legt Zugänge (Bring-Sitzung, Gemini-Schlüssel) verschlüsselt ab; der Schlüssel bleibt im Android-Schlüsselspeicher. */
 final class Secret implements Bring.Store {
     private final SharedPreferences prefs;
 
-    Secret(Context c) { prefs = c.getSharedPreferences("bring", Context.MODE_PRIVATE); }
+    Secret(Context c, String name) { prefs = c.getSharedPreferences(name, Context.MODE_PRIVATE); }
 
-    private static SecretKey key() throws Exception {
+    private static synchronized SecretKey key() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
         SecretKey k = (SecretKey) ks.getKey("bring", null);
@@ -54,7 +54,7 @@ final class Secret implements Bring.Store {
             String iv = Base64.encodeToString(c.getIV(), Base64.NO_WRAP);
             prefs.edit().putString("s", iv + ":" + Base64.encodeToString(c.doFinal(json.getBytes("UTF-8")), Base64.NO_WRAP)).commit();
         } catch (Exception e) {
-            throw new IllegalStateException("Die Anmeldung ließ sich nicht sicher speichern.", e);
+            throw new IllegalStateException("Der Zugang ließ sich nicht sicher speichern.", e);
         }
     }
 }
