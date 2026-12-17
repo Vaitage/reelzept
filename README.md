@@ -1,1 +1,12 @@
-# reelzept
+# Reelzept
+
+Android-App: Rezepte aus geteilten Instagram- und Facebook-Beiträgen als Text speichern und die Zutaten an Bring schicken.
+
+- **Installieren:** `download/reelzept.apk` auf dem Handy öffnen (ab Android 8).
+- **Updates:** Die App liest `download/version.json` aus diesem Repo und bietet neue Versionen selbst an.
+- **Neue Version:** `VERSION` anpassen (Name, fortlaufende Nummer, Hinweistext), `build.sh` ausführen, `download/` pushen.
+- **Signatur:** Jede Version muss mit demselben Schlüssel signiert sein. Er gehört nicht in dieses Repo.
+
+Aufbau: `app/java` Android-Teil, `app/assets` Oberfläche und Rezepterkennung, `test` Tests.
+
+Die Bring-Anbindung nutzt eine nicht offiziell dokumentierte Schnittstelle nach dem Vorbild von [bring-api](https://github.com/miaucl/bring-api) (MIT).
