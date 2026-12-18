@@ -1,7 +1,7 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3",
-  "notes": "Neu: Beim Aktualisieren siehst du jetzt jeden Schritt mit Fortschritt, Tempo und Hinweis bei schlechtem Empfang.",
-  "sha256": "c008aa2dc1d22880e950195898174b6212cad0836f77c4c534a9eaf5dbdd5682",
-  "size": 116004
+  "versionCode": 5,
+  "versionName": "1.4",
+  "notes": "Zwei neue Designs: Sternenzelt mit Sonne, Mond und Sternen und Zauberwald mit Regenbogen, Einhorn und Fee. Du findest sie in den Einstellungen.",
+  "sha256": "4d30a1d551af475ec7516bf40319d56163fa90300f145e4759b256e1f5317878",
+  "size": 124648
 }

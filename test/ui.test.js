@@ -101,6 +101,18 @@ const cap = 'TEIL 4 | WINTERSALAT\nDen musst du unbedingt testen!\nREZEPT\nZUTAT
   await tap('Zutaten zu Bring'); await p.getByText('Zutaten hinzufügen').waitFor(); await p.waitForTimeout(3500); await s('blume-bring'); await p.evaluate(() => App.back());
   await p.evaluate(() => { App.back(); App.dark(true); }); await p.waitForTimeout(300); await s('blume-nacht');
   for (const w of [320]) { await p.setViewportSize({ width: w, height: 700 }); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+  // Sternenzelt und Zauberwald
+  await p.setViewportSize({ width: 390, height: 800 }); await p.evaluate(() => App.dark(false));
+  for (const [name, key, home, who, says] of [['Sternenzelt', 'sterne', 'Rezepthimmel', 'Mond', 'Chrrr'], ['Zauberwald', 'feen', 'Zauberküche', 'Einhorn', 'Wieherzauber!']]) {
+    await tap('Einstellungen'); await p.getByRole('radio', { name: new RegExp(name) }).click(); await p.waitForTimeout(3800); if (key === 'sterne') await s('neu-auswahl');
+    assert.equal(await p.evaluate(() => document.documentElement.dataset.theme), key);
+    await p.evaluate(() => App.back()); await p.getByText(home, { exact: true }).waitFor(); await p.waitForTimeout(1500); await s('neu-' + key);
+    await p.getByRole('button', { name: who, exact: true }).click({ force: true }); await p.getByText(says).waitFor(); await p.waitForTimeout(4000);
+    await p.locator('.item').first().click(); await p.waitForTimeout(400); await p.evaluate(() => scrollTo(0, 99999)); await p.waitForTimeout(300); await s('neu-' + key + '-rezept');
+    for (const w of [320]) { await p.setViewportSize({ width: w, height: 700 }); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.setViewportSize({ width: 390, height: 800 }); }
+    await p.evaluate(() => { App.back(); App.dark(true); }); await p.waitForTimeout(400); await s('neu-' + key + '-nacht'); await p.evaluate(() => App.dark(false));
+  }
+  await p.setViewportSize({ width: 320, height: 700 });
   await tap('Einstellungen'); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p.getByRole('radio', { name: /Klassisch/ }).click(); await p.waitForTimeout(100); assert.equal(await p.locator('.wiese').count(), 0); await p.evaluate(() => App.back()); await p.getByText('Rezepte', { exact: true }).waitFor();
   for (const w of [320, 390]) { await p.setViewportSize({ width: w, height: 700 }); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }

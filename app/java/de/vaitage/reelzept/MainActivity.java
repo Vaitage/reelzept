@@ -78,7 +78,7 @@ public class MainActivity extends Activity {
         ui.addJavascriptInterface(new Bridge(), "Native");
         colors();
         if (state == null) keep(getIntent());
-        ui.loadUrl(HOME + "index.html?" + (meadow() ? "blume" : "") + (dark() ? "&dark" : ""));
+        ui.loadUrl(HOME + "index.html?t=" + theme() + (dark() ? "&dark" : ""));
     }
 
     @Override
@@ -103,10 +103,15 @@ public class MainActivity extends Activity {
 
     private boolean dark() { return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }
 
-    private boolean meadow() { return "blume".equals(getSharedPreferences("app", MODE_PRIVATE).getString("theme", "")); }
+    private String theme() {
+        String t = getSharedPreferences("app", MODE_PRIVATE).getString("theme", "");
+        return t.matches("blume|sterne|feen") ? t : "";
+    }
 
     private void colors() {
-        int bg = meadow() ? (dark() ? 0xFF2A1220 : 0xFFFDEEF3) : dark() ? 0xFF101713 : 0xFFEEF2EE;
+        String t = theme();
+        int bg = t.equals("blume") ? (dark() ? 0xFF2A1220 : 0xFFFDEEF3) : t.equals("sterne") ? (dark() ? 0xFF0F1230 : 0xFFEFF2FF)
+                : t.equals("feen") ? (dark() ? 0xFF1E1436 : 0xFFF6F0FF) : dark() ? 0xFF101713 : 0xFFEEF2EE;
         root.setBackgroundColor(bg);
         ui.setBackgroundColor(bg);
         getWindow().setStatusBarColor(bg);
@@ -270,7 +275,7 @@ public class MainActivity extends Activity {
                 new File(getCacheDir(), "update.apk").delete();
             }
             boolean fresh = before != p.versionCode && p.lastUpdateTime != p.firstInstallTime;
-            return new JSONObject().put("updated", fresh).put("version", p.versionName).put("versionCode", p.versionCode).put("dark", dark()).put("theme", meadow() ? "blume" : "")
+            return new JSONObject().put("updated", fresh).put("version", p.versionName).put("versionCode", p.versionCode).put("dark", dark()).put("theme", theme())
                     .put("gemini", geminiKey.get() != null).put("bring", s != null).put("bringMail", s == null ? "" : new JSONObject(s).optString("mail")).toString();
         }
         if (method.equals("load")) return load();

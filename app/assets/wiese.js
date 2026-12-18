@@ -46,30 +46,32 @@
     return '<svg class="bild" viewBox="0 0 390 132" preserveAspectRatio="xMidYMax slice">' + g + f.join('') + '</svg>';
   }
 
-  var SAY = ['Krabbel, krabbel!', 'Huch, der kitzelt!', 'Punkt, Punkt, Punkt … alle noch da.', 'Der Käfer hat auch Hunger.', 'Bringt Glück beim Kochen!'], said = 0;
-  function creature(cls, html, label, toast) {
-    var b = el('tier ' + cls, html, 'button');
+  // Tierchen zum Antippen. Mit how = 'huepf' bleibt es da und hüpft, sonst fliegt es kurz weg.
+  function tier(cls, html, label, says, toast, how) {
+    var b = el('tier ' + cls, html, 'button'), n = 0, go = how || 'weg';
     b.setAttribute('aria-label', label);
     b.addEventListener('click', function () {
-      if (b.classList.contains('weg')) return;
-      b.classList.add('weg');
-      toast(cls === 'biene' ? 'Summ, summ!' : cls === 'schnecke' ? 'Nur keine Eile …' : SAY[said++ % SAY.length]);
-      setTimeout(function () { b.classList.remove('weg'); }, 5200);
+      if (b.classList.contains(go)) return;
+      b.classList.add(go);
+      toast(says[n++ % says.length]);
+      setTimeout(function () { b.classList.remove(go); }, how ? 900 : 5200);
     });
     return b;
   }
 
-  window.Wiese = {
+  window.Deko = { helfer: { el: el, hide: hide, tier: tier, mushroom: mushroom } };
+  window.Deko.blume = {
+    words: { home: 'Rezeptwiese', empty: 'Hier ist noch Platz zum Pflanzen', read: 'Die Bienen holen dein Rezept …', video: 'Die Käfer schauen das Video …', saved: 'Eingepflanzt!' },
     header: function (toast) {
       var d = el('wiese kopf', scene('kopf'));
       hide(d.firstChild);
-      d.append(creature('kaefer', BUG, 'Marienkäfer', toast), creature('biene', BEE, 'Biene', toast), hide(el('falterweg', BUTTERFLY)));
+      d.append(tier('kaefer', BUG, 'Marienkäfer', ['Krabbel, krabbel!', 'Huch, der kitzelt!', 'Punkt, Punkt, Punkt … alle noch da.', 'Der Käfer hat auch Hunger.', 'Bringt Glück beim Kochen!'], toast), tier('biene', BEE, 'Biene', ['Summ, summ!'], toast), hide(el('falterweg', BUTTERFLY)));
       return d;
     },
     footer: function (toast) {
       var d = el('wiese fuss', scene('fuss'));
       hide(d.firstChild);
-      d.append(creature('schnecke', SNAIL, 'Schnecke', toast));
+      d.append(tier('schnecke', SNAIL, 'Schnecke', ['Nur keine Eile …'], toast));
       return d;
     },
     // Platzhalter ohne Foto: jedes Rezept bekommt seine eigene Blume im Topf

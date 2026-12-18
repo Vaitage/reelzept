@@ -82,18 +82,18 @@ ol.steps li:before{content:counter(s);position:absolute;left:0;top:-1px;width:27
 [data-theme=blume][data-dark]{--bg:#2a1220;--card:#3a1b2d;--ink:#ffeaf2;--dim:#dcafc4;--line:#58304a;--main:#ff9cc2;--on:#3b0d22;--soft:#4d2439;--bad:#ffa08f}
 [data-theme=blume] body{background:var(--bg) url(muster.svg)}
 [data-theme=blume][data-dark] body{background-image:url(nacht.svg)}
-[data-theme=blume] :is(h1,h2,h3,.btn,.fab,.item b,.design b,label.f,.step span,.ing .q){font-family:Fredoka,Roboto,sans-serif;font-weight:600}
-[data-theme=blume] h1{color:var(--main);font-size:34px;letter-spacing:0}
-[data-theme=blume] :is(.btn,.fab,.step){border-radius:30px}
-[data-theme=blume] :is(input,textarea,select){border-radius:18px}
-[data-theme=blume] .item{border-radius:24px;border:1px solid var(--line)}
-[data-theme=blume] .item .pic{border-radius:18px}
-[data-theme=blume] .topf svg{width:64px;height:64px}
-[data-theme=blume] :is(.note,.probe){border-radius:20px}
-[data-theme=blume] .hero{width:100%;margin:0 0 18px;border-radius:28px;border:6px solid var(--card)}
-[data-theme=blume] ol.steps li{padding-left:50px;min-height:44px}
-[data-theme=blume] ol.steps li:before{width:38px;height:38px;top:-7px;background:url(bluete.svg) center/contain no-repeat;color:#7a1844;font-family:Fredoka}
-[data-theme=blume] .dim.small{font-weight:500}
+[data-theme] :is(h1,h2,h3,.btn,.fab,.item b,.design b,label.f,.step span,.ing .q){font-family:Fredoka,Roboto,sans-serif;font-weight:600}
+[data-theme] h1{color:var(--main);font-size:34px;letter-spacing:0}
+[data-theme] :is(.btn,.fab,.step){border-radius:30px}
+[data-theme] :is(input,textarea,select){border-radius:18px}
+[data-theme] .item{border-radius:24px;border:1px solid var(--line)}
+[data-theme] .item .pic{border-radius:18px}
+[data-theme] .topf svg{width:64px;height:64px}
+[data-theme] :is(.note,.probe){border-radius:20px}
+[data-theme] .hero{width:100%;margin:0 0 18px;border-radius:28px;border:6px solid var(--card)}
+[data-theme] ol.steps li{padding-left:50px;min-height:44px}
+[data-theme] ol.steps li:before{width:38px;height:38px;top:-7px;background:var(--marke) center/contain no-repeat;color:var(--markeink);font-family:Fredoka}
+[data-theme] .dim.small{font-weight:500}
 [data-dark] .huegel1{fill:#3f7a55}[data-dark] .huegel2{fill:#2f5b48}
 .wiese{position:relative;overflow:hidden}
 .wiese .bild{display:block;width:100%;height:132px}
@@ -137,3 +137,42 @@ ol.steps li:before{content:counter(s);position:absolute;left:0;top:-1px;width:27
 .fehler .punkt{background:var(--bad);border-color:var(--bad);color:var(--bg)}.fehler .punkt:after{content:"!"}
 .balken{height:10px;border-radius:6px;background:var(--soft);overflow:hidden;margin-top:8px}
 .balken i{display:block;height:100%;width:0;background:var(--main);border-radius:6px;transition:width .15s linear}
+
+[data-theme=blume]{--marke:url(bluete.svg);--markeink:#7a1844}
+[data-theme=sterne]{--bg:#eff2ff;--card:#fff;--ink:#1b1e4b;--dim:#575b87;--line:#d3d9f5;--main:#4347b0;--on:#fff;--soft:#dfe4fc;--bring:#ffcf4a;--bringink:#3a2605;--bad:#a8261f;--marke:url(sternchen.svg);--markeink:#4a3000}
+[data-theme=sterne][data-dark]{--bg:#0f1230;--card:#1b1f4a;--ink:#eef0ff;--dim:#b0b5e0;--line:#343a75;--main:#ffd766;--on:#2a1e00;--soft:#272c62;--bad:#ffa08f}
+[data-theme=sterne] body{background:var(--bg) url(himmel.svg)}
+[data-theme=sterne][data-dark] body{background-image:url(himmelnacht.svg)}
+[data-theme=feen]{--bg:#f6f0ff;--card:#fff;--ink:#331b52;--dim:#6d5590;--line:#e0d3f5;--main:#7b3fc0;--on:#fff;--soft:#eadcfc;--bring:#ffd35a;--bringink:#3d2205;--bad:#a8261f;--marke:url(wolke.svg);--markeink:#5b2a94}
+[data-theme=feen][data-dark]{--bg:#1e1436;--card:#2c1f4c;--ink:#f5edff;--dim:#c5b1e4;--line:#483672;--main:#ff9fd6;--on:#3b0d2b;--soft:#3a2a61;--bad:#ffa08f}
+[data-theme=feen] body{background:var(--bg) url(zauber.svg)}
+[data-theme=feen][data-dark] body{background-image:url(zaubernacht.svg)}
+[data-theme=feen] h1{background:linear-gradient(90deg,#d63d78,#8a3fc0 55%,#2f78c4);-webkit-background-clip:text;background-clip:text;color:transparent}
+[data-theme=feen][data-dark] h1{background-image:linear-gradient(90deg,#ff9fc4,#cfa6ff 55%,#9ad4ff)}
+.wald1{fill:#a9dcb8}.wald2{fill:#cdeed6}
+[data-dark] .wald1{fill:#3d7063}[data-dark] .wald2{fill:#2f5754}
+.funkeln{animation:funkeln 2.6s ease-in-out infinite}.f1{animation-delay:.6s}.f2{animation-delay:1.2s}.f3{animation-delay:1.9s}
+.sonne{left:14px;top:26px;width:76px;height:76px}.sonne svg{width:74px;height:74px}
+.strahlen{transform-origin:36px 36px;animation:r 24s linear infinite}
+.mond{right:14px;top:22px;width:72px;height:72px;animation:wiegen 6s ease-in-out infinite}.mond svg{width:66px;height:66px}
+.rakete{left:0;bottom:12px;animation:rakete 17s linear infinite}.rakete svg{width:52px;height:30px}
+.feuer{transform-origin:13px 17px;animation:flackern .18s steps(2) infinite}
+.schnuppe{position:absolute;right:30%;top:8px;width:54px;height:2px;border-radius:2px;background:linear-gradient(90deg,#fff,#fff0);animation:schnuppe 9s ease-in infinite}
+.ufo{left:0;top:2px;animation:ufo 22s ease-in-out infinite}.ufo svg{width:56px;height:38px}
+.einhorn{left:30px;bottom:0;width:92px;height:80px}.einhorn svg{width:88px;height:78px;animation:atmen 3.4s ease-in-out infinite}
+.fee{right:56px;top:14px;width:60px;height:66px;animation:fee 8s ease-in-out infinite}.fee svg{width:54px;height:60px}
+.fluegelchen{transform-origin:32px 34px;animation:flattern .22s steps(2) infinite}
+.trab{left:0;bottom:-3px;animation:krabbeln 30s linear infinite}.trab svg{width:54px;height:48px;animation:trab .5s ease-in-out infinite}
+.tier.huepf svg{animation:huepf .85s ease-in-out}
+@keyframes funkeln{50%{opacity:.25}}
+@keyframes wiegen{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+@keyframes rakete{0%{transform:translate(-60px,20px) rotate(-14deg)}45%,100%{transform:translate(105vw,-84px) rotate(-14deg)}}
+@keyframes flackern{to{transform:scaleX(.5)}}
+@keyframes schnuppe{0%,88%{transform:translate(60px,0) rotate(-28deg);opacity:0}90%{opacity:1}100%{transform:translate(-80px,72px) rotate(-28deg);opacity:0}}
+@keyframes ufo{0%,100%{transform:translate(8vw,6px)}25%{transform:translate(36vw,-2px)}50%{transform:translate(70vw,12px)}75%{transform:translate(40vw,4px)}}
+@keyframes atmen{50%{transform:translateY(-2px)}}
+@keyframes fee{0%,100%{transform:translate(0,0) rotate(-4deg)}35%{transform:translate(-26px,10px) rotate(5deg)}70%{transform:translate(20px,4px) rotate(-3deg)}}
+@keyframes trab{50%{transform:translateY(-4px) rotate(-3deg)}}
+@keyframes huepf{30%{transform:translateY(-18px) rotate(-8deg)}55%{transform:translateY(0) rotate(0)}75%{transform:translateY(-8px) rotate(5deg)}}
+@media(prefers-reduced-motion:reduce){.funkeln,.strahlen,.schnuppe{animation:none}.schnuppe{display:none}.rakete{left:38%}.ufo{left:30%}.trab{left:44%}}
+.probe.sterne,.probe.feen{padding:0}.probe.feen{background:#f6f0ff}
