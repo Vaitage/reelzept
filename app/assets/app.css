@@ -64,3 +64,63 @@ ol.steps li:before{content:counter(s);position:absolute;left:0;top:-1px;width:27
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:4s}#toast{transition:none}}
 .gap{height:10px}
 .note .btn.alt{background:var(--card)}
+.designs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.design{display:flex;flex-direction:column;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:8px 8px 12px;gap:2px;min-width:0}
+.design b,.design .small{padding:0 4px}
+.design[aria-checked=true]{border-color:var(--main)}
+.probe{display:flex;flex-direction:column;justify-content:center;gap:7px;height:92px;border-radius:12px;overflow:hidden;margin-bottom:6px;padding:12px;background:#eef2ee}
+.probe i{display:block;height:17px;border-radius:6px;background:#fff}
+.probe i:last-child{background:#1d5c41;width:60%}
+.probe.blume{background:#fdeef3;padding:0}
+.probe .bild{width:100%;height:100%}
+.bild,.tier svg,.falterweg svg,.blumenrad svg,.blatt svg,.topf svg{stroke:none;stroke-width:0}
+.huegel1{fill:#8fce9b}.huegel2{fill:#bfe5c3}
+
+@font-face{font-family:Fredoka;font-weight:500;src:url(fredokam.woff2) format("woff2")}
+@font-face{font-family:Fredoka;font-weight:600 800;src:url(fredokab.woff2) format("woff2")}
+[data-theme=blume]{--bg:#fdeef3;--card:#fff;--ink:#45162b;--dim:#80506a;--line:#f3cddb;--main:#bd2d69;--on:#fff;--soft:#fbdae6;--bring:#ffd35a;--bringink:#45200a;--bad:#a8261f}
+[data-theme=blume][data-dark]{--bg:#2a1220;--card:#3a1b2d;--ink:#ffeaf2;--dim:#dcafc4;--line:#58304a;--main:#ff9cc2;--on:#3b0d22;--soft:#4d2439;--bad:#ffa08f}
+[data-theme=blume] body{background:var(--bg) url(muster.svg)}
+[data-theme=blume][data-dark] body{background-image:url(nacht.svg)}
+[data-theme=blume] :is(h1,h2,h3,.btn,.fab,.item b,.design b,label.f,.step span,.ing .q){font-family:Fredoka,Roboto,sans-serif;font-weight:600}
+[data-theme=blume] h1{color:var(--main);font-size:34px;letter-spacing:0}
+[data-theme=blume] :is(.btn,.fab,.step){border-radius:30px}
+[data-theme=blume] :is(input,textarea,select){border-radius:18px}
+[data-theme=blume] .item{border-radius:24px;border:1px solid var(--line)}
+[data-theme=blume] .item .pic{border-radius:18px}
+[data-theme=blume] .topf svg{width:64px;height:64px}
+[data-theme=blume] :is(.note,.probe){border-radius:20px}
+[data-theme=blume] .hero{width:100%;margin:0 0 18px;border-radius:28px;border:6px solid var(--card)}
+[data-theme=blume] ol.steps li{padding-left:50px;min-height:44px}
+[data-theme=blume] ol.steps li:before{width:38px;height:38px;top:-7px;background:url(bluete.svg) center/contain no-repeat;color:#7a1844;font-family:Fredoka}
+[data-theme=blume] .dim.small{font-weight:500}
+[data-dark] .huegel1{fill:#3f7a55}[data-dark] .huegel2{fill:#2f5b48}
+.wiese{position:relative;overflow:hidden}
+.wiese .bild{display:block;width:100%;height:132px}
+.kopf{margin:-14px -16px 16px}
+.fuss{margin:44px -16px -20px}
+.tier{position:absolute;min-height:0;width:56px;height:48px;display:grid;place-items:center}
+.tier svg{width:34px;height:26px;overflow:visible}
+.kaefer{left:0;bottom:-3px;animation:krabbeln 26s linear infinite}
+.beine{animation:beine .28s steps(2) infinite}
+.biene{left:62%;top:0;animation:schweben 7s ease-in-out infinite}
+.fluegel{transform-origin:20px 14px;animation:flattern .16s steps(2) infinite}
+.schnecke{left:0;bottom:-5px;animation:krabbeln 70s linear infinite}
+.schnecke svg{width:44px;height:30px}
+.falterweg{position:absolute;left:30%;top:14px;animation:falterweg 11s ease-in-out infinite}
+.falterweg svg{width:30px;height:26px}
+.falter{transform-origin:20px 17px;animation:falter .5s ease-in-out infinite alternate}
+.tier.weg svg{animation:wegflug 1.1s ease-in forwards}
+.blumenrad{width:72px;height:72px;margin-bottom:18px;animation:r 3.2s linear infinite}
+.blumenrad svg{width:72px;height:72px}
+.party{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:8}
+.blatt{position:absolute;top:-30px;animation:fallen 2.2s ease-in both}
+@keyframes krabbeln{0%{transform:translateX(-56px)}100%{transform:translateX(100vw)}}
+@keyframes beine{to{transform:translateX(2px)}}
+@keyframes schweben{0%,100%{transform:translate(0,12px)}30%{transform:translate(-46px,2px)}60%{transform:translate(22px,20px)}}
+@keyframes flattern{to{transform:scaleY(.6)}}
+@keyframes falterweg{0%,100%{transform:translate(0,0)}35%{transform:translate(-60px,14px) rotate(-12deg)}70%{transform:translate(50px,-4px) rotate(10deg)}}
+@keyframes falter{to{transform:scaleX(.45)}}
+@keyframes wegflug{to{transform:translate(70px,-150px) rotate(-30deg) scale(.5);opacity:0}}
+@keyframes fallen{to{transform:translate(30px,108vh) rotate(300deg)}}
+@media(prefers-reduced-motion:reduce){.tier,.tier *,.falterweg,.falter,.blumenrad{animation:none}.kaefer{left:34%}.schnecke{left:42%}}

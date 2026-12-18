@@ -26,6 +26,15 @@
   };
   function setDark(d) { if (d) document.documentElement.setAttribute('data-dark', ''); else document.documentElement.removeAttribute('data-dark'); }
 
+  /* ---------- Design ---------- */
+  var theme = '';
+  function setTheme(t) { theme = t === 'blume' ? t : ''; if (theme) document.documentElement.setAttribute('data-theme', theme); else document.documentElement.removeAttribute('data-theme'); }
+  setTheme(/[?&]blume/.test(location.search) ? 'blume' : '');
+  setDark(/[?&]dark/.test(location.search));
+  function say(normal, wiese) { return theme ? wiese : normal; }
+  function party() { if (theme) window.Wiese.party(); }
+  function spinner() { return theme ? window.Wiese.spinner() : h('div', { class: 'spin' }); }
+
   /* ---------- kleine Helfer ---------- */
   function h(tag, attrs) {
     var e = document.createElement(tag), k;
@@ -73,7 +82,7 @@
   function top() { return stack[stack.length - 1]; }
   function push(s) { stack.push(s); render(); }
   function replace(s) { stack[stack.length - 1] = s; render(); }
-  function render() { closeSheet(); view.textContent = ''; top().draw(); window.scrollTo(0, 0); }
+  function render() { closeSheet(); view.textContent = ''; top().draw(); if (theme && top() !== home) view.append(window.Wiese.footer(toast)); window.scrollTo(0, 0); }
   function goHome() { stack = [home]; }
   function openSheet() { var d = h('div', { role: 'dialog', 'aria-modal': 'true' }); sheet.textContent = ''; sheet.append(d); sheet.hidden = false; return d; }
   function closeSheet() { sheet.hidden = true; sheet.textContent = ''; }
@@ -83,11 +92,12 @@
   /* ---------- Übersicht ---------- */
   var home = {
     draw: function () {
-      view.append(h('div', { class: 'top' }, h('h1', {}, 'Rezepte'), iconBtn('gear', 'Einstellungen', function () { push(settings); })));
+      view.append(h('div', { class: 'top' }, h('h1', {}, say('Rezepte', 'Rezeptwiese')), iconBtn('gear', 'Einstellungen', function () { push(settings); })));
+      if (theme) view.append(window.Wiese.header(toast));
       if (update) view.append(h('div', { class: 'note' }, h('b', {}, 'Version ' + update.versionName + ' ist da'), update.notes ? h('p', { class: 'small' }, update.notes) : null, btn('Jetzt aktualisieren', install)));
       var list = h('div');
       if (!db.recipes.length) {
-        view.append(h('div', { class: 'empty' }, h('h2', {}, 'Hol dir das erste Rezept'),
+        view.append(h('div', { class: 'empty' }, h('h2', {}, say('Hol dir das erste Rezept', 'Hier ist noch Platz zum Pflanzen')),
           h('ol', {}, h('li', {}, 'In Instagram oder Facebook beim Reel auf „Teilen“ tippen.'), h('li', {}, 'In der App-Liste „Reelzept“ wählen.'), h('li', {}, 'Zutaten kurz prüfen und speichern.')),
           h('p', { class: 'dim' }, 'Du kannst auch einen Link oder einen Rezepttext einfügen.')));
       } else {
@@ -105,7 +115,7 @@
         });
         hits.forEach(function (r) {
           list.append(h('button', { class: 'item', on: function () { push(detail(r.id)); } },
-            r.image ? img(r, 'pic') : h('span', { class: 'pic' }, icon('pot')),
+            r.image ? img(r, 'pic') : theme ? window.Wiese.pot(r.id) : h('span', { class: 'pic' }, icon('pot')),
             h('span', {}, h('b', {}, r.title), h('span', { class: 'dim small' }, r.ingredients.length + (r.ingredients.length === 1 ? ' Zutat' : ' Zutaten') + (r.author ? ' · ' + r.author : '')))));
         });
         if (!hits.length) list.append(h('p', { class: 'dim', style: null }, 'Nichts gefunden.'));
@@ -147,7 +157,7 @@
     var stop = false, screen = {
       leave: function () { stop = true; nat('cancelPost'); return true; },
       draw: function () {
-        view.append(h('div', { class: 'bar' }, iconBtn('back', 'Abbrechen', back)), h('div', { class: 'empty' }, h('div', { class: 'spin' }), h('h2', {}, 'Ich lese den Beitrag …'), h('p', { class: 'dim' }, 'Das dauert meist nur ein paar Sekunden.')));
+        view.append(h('div', { class: 'bar' }, iconBtn('back', 'Abbrechen', back)), h('div', { class: 'empty' }, spinner(), h('h2', {}, say('Ich lese den Beitrag …', 'Die Bienen holen dein Rezept …')), h('p', { class: 'dim' }, 'Das dauert meist nur ein paar Sekunden.')));
       }
     };
     push(screen);
@@ -176,7 +186,7 @@
     var stop = false, screen = {
       leave: function () { stop = true; nat('cancelPost'); return true; },
       draw: function () {
-        view.append(h('div', { class: 'bar' }, iconBtn('back', 'Abbrechen', back)), h('div', { class: 'empty' }, h('div', { class: 'spin' }), h('h2', {}, 'Ich werte das Video aus …'),
+        view.append(h('div', { class: 'bar' }, iconBtn('back', 'Abbrechen', back)), h('div', { class: 'empty' }, spinner(), h('h2', {}, say('Ich werte das Video aus …', 'Die Käfer schauen das Video …')),
           h('p', { class: 'dim', id: 'progress', role: 'status' }, found.link ? 'Ich suche das Video im Beitrag …' : 'Ich öffne das Video …'), h('p', { class: 'dim small' }, 'Das kann eine Minute dauern. Lass die App so lange offen.')));
       }
     };
@@ -285,7 +295,7 @@
       delete n.isNew;
       if (isNew) db.recipes.unshift(n); else db.recipes[db.recipes.indexOf(find(r.id))] = n;
       save().then(function () {
-        toast('Gespeichert');
+        toast(say('Gespeichert', 'Eingepflanzt!')); party();
         if (isNew) { goHome(); push(detail(n.id)); } else { stack.pop(); render(); }
       }, function () { if (isNew) db.recipes.shift(); });
     }
@@ -388,7 +398,7 @@
       var pick = items.filter(function (_, i) { return boxes[i].checked; }).map(function (i) { return { itemId: i.itemId, spec: i.spec }; });
       nat('bringAdd', { list: sel.value, items: pick }).then(function () {
         db.list = sel.value; save();
-        d.textContent = '';
+        d.textContent = ''; party();
         d.append(h('h2', {}, pick.length === 1 ? '1 Zutat steht auf der Liste' : pick.length + ' Zutaten stehen auf der Liste'), btn('Bring öffnen', function () { closeSheet(); nat('openBring').catch(function (e) { toast(errText(e)); }); }, 'bring', 'cart'), btn('Fertig', closeSheet, 'alt'));
       }, fail);
     }
@@ -397,7 +407,7 @@
   /* ---------- Einstellungen ---------- */
   var settings = {
     draw: function () {
-      view.append(h('div', { class: 'bar' }, iconBtn('back', 'Zurück', back)), h('h1', {}, 'Einstellungen'), h('h2', {}, 'Bring'));
+      view.append(h('div', { class: 'bar' }, iconBtn('back', 'Zurück', back)), h('h1', {}, 'Einstellungen'), h('h2', {}, 'Design'), designs(), h('h2', {}, 'Bring'));
       if (info.bring) view.append(h('p', { class: 'dim' }, 'Verbunden' + (info.bringMail ? ' als ' + info.bringMail : '') + '.'), btn('Abmelden', function () { nat('bringLogout').then(function () { info.bring = false; render(); }); }, 'alt'));
       else view.append(h('p', { class: 'dim' }, 'Noch nicht verbunden.'), btn('Mit Bring verbinden', function () { loginForm(openSheet(), function () { nat('info').then(function (i) { info = i; render(); toast('Mit Bring verbunden'); }); }); }));
       view.append(h('h2', {}, 'Videos auswerten'));
@@ -410,6 +420,18 @@
         update ? btn('Jetzt aktualisieren', install) : btn('Nach Update suchen', function () { check(true); }, 'alt'), h('p', { class: 'dim small', id: 'progress' }));
     }
   };
+  function designs() {
+    function card(name, label, hint, art) {
+      var on = theme === name, p = h('span', { class: 'probe ' + (name || 'klassisch'), 'aria-hidden': 'true' });
+      if (art) p.innerHTML = art; else p.append(h('i'), h('i'), h('i'));
+      return h('button', { class: 'design', role: 'radio', 'aria-checked': on ? 'true' : 'false', on: function () {
+        if (theme === name) return;
+        nat('theme', { name: name }).then(function () { setTheme(name); info.theme = name; render(); party(); }, function (e) { toast(errText(e)); });
+      } }, p, h('b', {}, label), h('span', { class: 'small dim' }, hint));
+    }
+    return h('div', { class: 'designs', role: 'radiogroup', 'aria-label': 'Design' },
+      card('', 'Klassisch', 'Grün und schlicht'), card('blume', 'Blümchenwiese', 'Rosa mit Käferlis', window.Wiese.preview()));
+  }
   function restore() {
     nat('importBackup').then(function (t) {
       if (!t) return;
@@ -438,7 +460,7 @@
 
   /* ---------- Start ---------- */
   stack = [home];
-  nat('info').then(function (i) { info = i; setDark(i.dark); return nat('load'); }).then(function (d) {
+  nat('info').then(function (i) { info = i; setDark(i.dark); setTheme(i.theme); return nat('load'); }).then(function (d) {
     if (d && Array.isArray(d.recipes)) db = d;
     render(); takeShared(); check(false);
   }, function (e) { view.append(h('div', { class: 'empty' }, h('h2', {}, 'Die Rezepte ließen sich nicht laden'), h('p', {}, errText(e)))); });

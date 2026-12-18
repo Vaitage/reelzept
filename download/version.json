@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1",
-  "notes": "Neu: Reels auswerten, in denen das Rezept nur gesagt wird. Dafür in den Einstellungen Gemini einrichten. Du kannst auch gespeicherte Videos mit Reelzept teilen.",
-  "sha256": "a23ef7cc1df450e7cf1dcc29584e73bf4b4091ba783ff085d1771630df222cf4"
+  "versionCode": 3,
+  "versionName": "1.2",
+  "notes": "Neu: In den Einstellungen gibt es jetzt zwei Designs. Klassisch und Blümchenwiese, rosa mit Blumen und Käferlis.",
+  "sha256": "3057045f912e125109774d339a20340eaa56133f62c00eea3e1d566f56b5a243"
 }

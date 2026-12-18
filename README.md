@@ -12,3 +12,5 @@ Reels, in denen das Rezept nur gesagt wird, wertet auf Wunsch Google Gemini aus.
 Aufbau: `app/java` Android-Teil, `app/assets` Oberfläche und Rezepterkennung, `test` Tests.
 
 Die Bring-Anbindung nutzt eine nicht offiziell dokumentierte Schnittstelle nach dem Vorbild von [bring-api](https://github.com/miaucl/bring-api) (MIT).
+
+Schrift im Design „Blümchenwiese“: [Fredoka](https://github.com/hafontia/Fredoka-One), SIL Open Font License 1.1 (`art/Fredoka-OFL`).

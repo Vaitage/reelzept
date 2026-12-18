@@ -8,7 +8,7 @@ const cap = 'TEIL 4 | WINTERSALAT\nDen musst du unbedingt testen!\nREZEPT\nZUTAT
   await c.route('https://reelzept.invalid/**', r => {
     const f = new URL(r.request().url()).pathname.slice(1);
     if (f.startsWith('img/')) return r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#6b9b5e"/></svg>' });
-    return r.fulfill({ contentType: { html: 'text/html', css: 'text/css', js: 'application/javascript' }[f.split('.').pop()], body: fs.readFileSync(A + f) });
+    return r.fulfill({ contentType: { html: 'text/html', css: 'text/css', js: 'application/javascript', svg: 'image/svg+xml', woff2: 'font/woff2' }[f.split('.').pop()], body: fs.readFileSync(A + f) });
   });
   await p.addInitScript(cap => {
     window.log = []; window.sharedText = ''; window.mode = 'ok'; window.bringOk = false; window.gem = false; window.vmode = 'ok';
@@ -72,6 +72,22 @@ const cap = 'TEIL 4 | WINTERSALAT\nDen musst du unbedingt testen!\nREZEPT\nZUTAT
 
   await p.evaluate(() => { newer = 2; App.dark(true); }); await tap('Einstellungen'); await tap('Nach Update suchen'); await p.getByText('Version 1.1 ist verfügbar').waitFor(); await p.waitForTimeout(4200); await s('einstellungen-dunkel');
   assert.equal(await p.evaluate(() => App.back()), true); assert.equal(await p.evaluate(() => App.back()), false);
+  // Design Blümchenwiese
+  await p.evaluate(() => App.dark(false)); await tap('Einstellungen'); await s('design-klassisch');
+  await p.getByRole('radio', { name: /Blümchenwiese/ }).click(); await p.waitForTimeout(900); await s('design-wechsel');
+  assert.deepEqual(await p.evaluate(() => log.filter(l => l[0] === 'theme').pop()[1]), { name: 'blume' });
+  assert.equal(await p.getByRole('radio', { name: /Blümchenwiese/ }).getAttribute('aria-checked'), 'true');
+  await p.evaluate(() => App.back()); await p.getByText('Rezeptwiese').waitFor();
+  await p.evaluate(() => { mode = 'ok'; }); await share('Omas Waffeln\nZutaten\n200 g Mehl\n2 Eier\n250 ml Milch\nZubereitung\nAlles verrühren.\nGoldbraun backen.'); await p.getByText('Kurz prüfen').waitFor(); await tap('Speichern'); await p.waitForTimeout(900); await s('blume-gespeichert');
+  await p.waitForTimeout(3600); assert.equal(await p.locator('.party').count(), 0);
+  await p.evaluate(() => App.back()); await p.waitForTimeout(5000); await s('blume-liste');
+  await p.getByRole('button', { name: 'Marienkäfer' }).click({ force: true }); await p.getByText('Krabbel, krabbel!').waitFor();
+  await p.locator('.item').nth(1).click(); await p.waitForTimeout(300); await p.evaluate(() => scrollTo(0, 99999)); await p.waitForTimeout(300); await s('blume-rezept');
+  await tap('Zutaten zu Bring'); await p.getByText('Zutaten hinzufügen').waitFor(); await p.waitForTimeout(3500); await s('blume-bring'); await p.evaluate(() => App.back());
+  await p.evaluate(() => { App.back(); App.dark(true); }); await p.waitForTimeout(300); await s('blume-nacht');
+  for (const w of [320]) { await p.setViewportSize({ width: w, height: 700 }); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+  await tap('Einstellungen'); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.getByRole('radio', { name: /Klassisch/ }).click(); await p.waitForTimeout(100); assert.equal(await p.locator('.wiese').count(), 0); await p.evaluate(() => App.back()); await p.getByText('Rezepte', { exact: true }).waitFor();
   for (const w of [320, 390]) { await p.setViewportSize({ width: w, height: 700 }); assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
 
   // Beitragsleser an nachgebauten Seiten

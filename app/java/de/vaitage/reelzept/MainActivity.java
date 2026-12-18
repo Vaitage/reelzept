@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
         ui.addJavascriptInterface(new Bridge(), "Native");
         colors();
         if (state == null) keep(getIntent());
-        ui.loadUrl(HOME + "index.html");
+        ui.loadUrl(HOME + "index.html?" + (meadow() ? "blume" : "") + (dark() ? "&dark" : ""));
     }
 
     @Override
@@ -101,8 +101,10 @@ public class MainActivity extends Activity {
 
     private boolean dark() { return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }
 
+    private boolean meadow() { return "blume".equals(getSharedPreferences("app", MODE_PRIVATE).getString("theme", "")); }
+
     private void colors() {
-        int bg = dark() ? 0xFF101713 : 0xFFEEF2EE;
+        int bg = meadow() ? (dark() ? 0xFF2A1220 : 0xFFFDEEF3) : dark() ? 0xFF101713 : 0xFFEEF2EE;
         root.setBackgroundColor(bg);
         ui.setBackgroundColor(bg);
         getWindow().setStatusBarColor(bg);
@@ -158,8 +160,10 @@ public class MainActivity extends Activity {
                 if (u.startsWith(HOME)) {
                     String p = r.getUrl().getPath().substring(1);
                     if (p.matches("img/[a-z0-9]{6,40}\\.jpg")) return new WebResourceResponse("image/jpeg", null, new FileInputStream(image(p.substring(4, p.length() - 4))));
-                    if (p.matches("[a-z]+\\.(html|css|js)")) {
+                    if (p.matches("[a-z]+\\.(html|css|js|svg|woff2)")) {
                         String type = p.endsWith("html") ? "text/html" : p.endsWith("css") ? "text/css" : "application/javascript";
+                        if (p.endsWith("svg")) type = "image/svg+xml";
+                        if (p.endsWith("woff2")) return new WebResourceResponse("font/woff2", null, getAssets().open(p));
                         return new WebResourceResponse(type, "UTF-8", getAssets().open(p));
                     }
                 }
@@ -188,7 +192,7 @@ public class MainActivity extends Activity {
         public void call(final int id, final String method, String args) {
             final JSONObject a;
             try { a = new JSONObject(args); } catch (Exception e) { fail(id, e); return; }
-            if (method.matches("readPost|findVideo|openPost|cancelPost|takeShared|shareText|openUrl|openBring|exportBackup|importBackup")) {
+            if (method.matches("readPost|findVideo|openPost|cancelPost|takeShared|shareText|openUrl|openBring|theme|exportBackup|importBackup")) {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() { try { onUi(id, method, a); } catch (Exception e) { fail(id, e); } }
@@ -229,6 +233,10 @@ public class MainActivity extends Activity {
         } else if (method.equals("openUrl")) {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(web(a.getString("url")))));
             reply(id, true, "true");
+        } else if (method.equals("theme")) {
+            getSharedPreferences("app", MODE_PRIVATE).edit().putString("theme", a.getString("name")).apply();
+            colors();
+            reply(id, true, "true");
         } else if (method.equals("openBring")) {
             Intent i = getPackageManager().getLaunchIntentForPackage("ch.publisheria.bring");
             if (i == null) throw new IOException("Die Bring-App ist auf diesem Handy nicht installiert.");
@@ -254,7 +262,7 @@ public class MainActivity extends Activity {
         if (method.equals("info")) {
             PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
             String s = secret.get();
-            return new JSONObject().put("version", p.versionName).put("versionCode", p.versionCode).put("dark", dark())
+            return new JSONObject().put("version", p.versionName).put("versionCode", p.versionCode).put("dark", dark()).put("theme", meadow() ? "blume" : "")
                     .put("gemini", geminiKey.get() != null).put("bring", s != null).put("bringMail", s == null ? "" : new JSONObject(s).optString("mail")).toString();
         }
         if (method.equals("load")) return load();
