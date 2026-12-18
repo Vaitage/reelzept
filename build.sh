@@ -19,5 +19,5 @@ apksigner sign --ks "$KEYSTORE" --ks-pass env:KEYPASS --min-sdk-version 26 --out
 rm -f download/*.idsig
 apksigner verify --min-sdk-version 26 download/reelzept.apk
 SHA=$(sha256sum download/reelzept.apk | cut -d' ' -f1)
-VN="$VERSION_NAME" VC="$VERSION_CODE" N="$NOTES" S="$SHA" node -e 'const e=process.env;require("fs").writeFileSync("download/version.json",JSON.stringify({versionCode:+e.VC,versionName:e.VN,notes:e.N.trim(),sha256:e.S},null,2)+"\n")'
+VN="$VERSION_NAME" VC="$VERSION_CODE" N="$NOTES" S="$SHA" node -e 'const e=process.env;require("fs").writeFileSync("download/version.json",JSON.stringify({versionCode:+e.VC,versionName:e.VN,notes:e.N.trim(),sha256:e.S,size:require("fs").statSync("download/reelzept.apk").size},null,2)+"\n")'
 echo "Fertig: Version $VERSION_NAME"

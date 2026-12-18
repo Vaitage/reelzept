@@ -124,3 +124,16 @@ ol.steps li:before{content:counter(s);position:absolute;left:0;top:-1px;width:27
 @keyframes wegflug{to{transform:translate(70px,-150px) rotate(-30deg) scale(.5);opacity:0}}
 @keyframes fallen{to{transform:translate(30px,108vh) rotate(300deg)}}
 @media(prefers-reduced-motion:reduce){.tier,.tier *,.falterweg,.falter,.blumenrad{animation:none}.kaefer{left:34%}.schnecke{left:42%}}
+
+.ablauf{list-style:none;margin:26px 0 0;padding:0}
+.ablauf li{display:flex;gap:14px;padding-bottom:22px;position:relative;opacity:.5}
+.ablauf li:is(.an,.ok,.fehler){opacity:1}
+.ablauf li>div{flex:1;min-width:0}
+.ablauf li .small{display:block;min-height:21px;font-variant-numeric:tabular-nums}
+.ablauf li:not(:last-child):after{content:"";position:absolute;left:13px;top:32px;bottom:2px;width:2px;background:var(--line)}
+.punkt{width:28px;height:28px;border-radius:50%;border:3px solid var(--line);flex:none;display:grid;place-items:center;font-weight:800;font-size:15px;line-height:1}
+.an .punkt{border-top-color:var(--main);animation:r 1s linear infinite}
+.ok .punkt{background:var(--main);border-color:var(--main);color:var(--on)}.ok .punkt:after{content:"✓"}
+.fehler .punkt{background:var(--bad);border-color:var(--bad);color:var(--bg)}.fehler .punkt:after{content:"!"}
+.balken{height:10px;border-radius:6px;background:var(--soft);overflow:hidden;margin-top:8px}
+.balken i{display:block;height:100%;width:0;background:var(--main);border-radius:6px;transition:width .15s linear}

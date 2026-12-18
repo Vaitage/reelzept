@@ -50,7 +50,8 @@ public class MainActivity extends Activity {
     private PostReader post;
     private Secret secret, geminiKey;
     private Uri sharedVideo;
-    private volatile int job;
+    private volatile int job, updateJob;
+    private static java.lang.ref.WeakReference<MainActivity> open;
     private Bring bring;
     private String shared;
     private boolean loaded;
@@ -60,6 +61,7 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        open = new java.lang.ref.WeakReference<MainActivity>(this);
         secret = new Secret(this, "bring");
         geminiKey = new Secret(this, "gemini");
         bring = new Bring("https://api.getbring.com/rest/", secret);
@@ -262,7 +264,13 @@ public class MainActivity extends Activity {
         if (method.equals("info")) {
             PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
             String s = secret.get();
-            return new JSONObject().put("version", p.versionName).put("versionCode", p.versionCode).put("dark", dark()).put("theme", meadow() ? "blume" : "")
+            int before = getSharedPreferences("app", MODE_PRIVATE).getInt("version", 0);
+            if (before != p.versionCode) {
+                getSharedPreferences("app", MODE_PRIVATE).edit().putInt("version", p.versionCode).apply();
+                new File(getCacheDir(), "update.apk").delete();
+            }
+            boolean fresh = before != p.versionCode && p.lastUpdateTime != p.firstInstallTime;
+            return new JSONObject().put("updated", fresh).put("version", p.versionName).put("versionCode", p.versionCode).put("dark", dark()).put("theme", meadow() ? "blume" : "")
                     .put("gemini", geminiKey.get() != null).put("bring", s != null).put("bringMail", s == null ? "" : new JSONObject(s).optString("mail")).toString();
         }
         if (method.equals("load")) return load();
@@ -294,6 +302,7 @@ public class MainActivity extends Activity {
         }
         if (method.equals("analyse")) return analyse(a);
         if (method.equals("checkUpdate")) return update().toString();
+        if (method.equals("cancelUpdate")) { updateJob++; return "true"; }
         if (method.equals("installUpdate")) { install(); return "true"; }
         throw new IOException("Unbekannter Aufruf");
     }
@@ -427,25 +436,90 @@ public class MainActivity extends Activity {
         return new JSONObject(r.text());
     }
 
+    /** Meldet der Oberfläche, was beim Aktualisieren gerade passiert. */
+    static void tell(final JSONObject o) {
+        final MainActivity a = open == null ? null : open.get();
+        if (a == null) return;
+        a.runOnUiThread(new Runnable() {
+            @Override
+            public void run() { if (!a.isDestroyed() && a.loaded) a.ui.evaluateJavascript("App.update(" + o + ")", null); }
+        });
+    }
+
+    private static JSONObject phase(String p) throws org.json.JSONException { return new JSONObject().put("phase", p); }
+
+    private String network() {
+        try {
+            android.net.NetworkInfo n = ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).getActiveNetworkInfo();
+            if (n == null || !n.isConnected()) return "aus";
+            if (n.getType() == android.net.ConnectivityManager.TYPE_WIFI) return "WLAN";
+            return n.getType() == android.net.ConnectivityManager.TYPE_MOBILE ? "Mobilfunk" : "Internet";
+        } catch (Exception e) { return "Internet"; }
+    }
+
     private void install() throws Exception {
-        JSONObject v = update();
-        Http.Reply r = Http.send("GET", UPDATES + "reelzept.apk", null, null, null, 80 << 20);
-        if (r.code != 200) throw new IOException("GitHub antwortet gerade nicht (Fehler " + r.code + ").");
-        StringBuilder hex = new StringBuilder();
-        for (byte b : MessageDigest.getInstance("SHA-256").digest(r.body)) hex.append(String.format(Locale.ROOT, "%02x", b & 0xff));
-        if (!hex.toString().equals(v.getString("sha256"))) throw new IOException("Die Datei ist unvollständig. Versuche es in ein paar Minuten noch einmal.");
+        final int mine = ++updateJob;
+        tell(phase("connect").put("net", network()));
+        long t = System.currentTimeMillis();
+        JSONObject v = null;
+        for (int i = 1; v == null; i++) {
+            try { v = update(); }
+            catch (IOException e) {
+                boolean net = "offline".equals(e.getMessage()) || "timeout".equals(e.getMessage()) || e instanceof java.net.SocketException || e instanceof javax.net.ssl.SSLException;
+                if (!net || i >= 4) throw e;
+                go(mine);
+                tell(phase("retry").put("attempt", i + 1).put("of", 4).put("net", network()));
+                Thread.sleep(2000);
+            }
+            go(mine);
+        }
+        tell(phase("connected").put("ms", System.currentTimeMillis() - t).put("net", network()).put("version", v.optString("versionName")).put("size", v.optLong("size")));
+
+        File f = new File(getCacheDir(), "update.apk");
+        boolean have = f.exists() && Download.sha256(f).equals(v.getString("sha256"));
+        if (!have) {
+            Download.get(UPDATES + "reelzept.apk", f, v.optLong("size"), new Download.Listener() {
+                @Override
+                public void progress(long got, long total) throws IOException {
+                    go(mine);
+                    try { tell(phase("load").put("got", got).put("total", total)); } catch (org.json.JSONException e) { throw new IOException(e); }
+                }
+
+                @Override
+                public void retry(int attempt, int of) throws IOException {
+                    go(mine);
+                    try { tell(phase("retry").put("attempt", attempt).put("of", of).put("net", network())); } catch (org.json.JSONException e) { throw new IOException(e); }
+                }
+            });
+            go(mine);
+        }
+        tell(phase("check").put("size", f.length()).put("have", have));
+        if (!have && !Download.sha256(f).equals(v.getString("sha256"))) {
+            f.delete();
+            throw new IOException("Die geladene Datei passt noch nicht zur neuen Version. GitHub braucht manchmal ein paar Minuten, versuche es dann noch einmal.");
+        }
+        go(mine);
+        tell(phase("install"));
         PackageInstaller pi = getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         p.setAppPackageName(getPackageName()); // die Signatur prüft Android selbst
         int sid = pi.createSession(p);
         PackageInstaller.Session s = pi.openSession(sid);
         try {
-            OutputStream o = s.openWrite("reelzept", 0, r.body.length);
-            try { o.write(r.body); s.fsync(o); } finally { o.close(); }
+            OutputStream o = s.openWrite("reelzept", 0, f.length());
+            InputStream in = new FileInputStream(f);
+            try {
+                byte[] b = new byte[65536];
+                int n;
+                while ((n = in.read(b)) > 0) o.write(b, 0, n);
+                s.fsync(o);
+            } finally { in.close(); o.close(); }
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (android.os.Build.VERSION.SDK_INT >= 31 ? 1 << 25 : 0); // FLAG_MUTABLE, vom Installer verlangt
             s.commit(PendingIntent.getBroadcast(this, sid, new Intent(this, InstallReceiver.class), flags).getIntentSender());
         } finally {
             s.close();
         }
     }
+
+    private void go(int mine) throws IOException { if (mine != updateJob) throw new IOException("abgebrochen"); }
 }

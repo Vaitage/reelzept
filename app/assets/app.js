@@ -417,7 +417,7 @@
         btn('Sicherung speichern', function () { nat('exportBackup').then(function (ok) { if (ok) toast('Sicherung gespeichert'); }, function (e) { toast(errText(e)); }); }, 'alt'),
         btn('Sicherung einlesen', restore, 'alt'));
       view.append(h('h2', {}, 'Version ' + info.version), update ? h('p', {}, 'Version ' + update.versionName + ' ist verfügbar.') : h('p', { class: 'dim' }, 'Updates kommen von GitHub.'),
-        update ? btn('Jetzt aktualisieren', install) : btn('Nach Update suchen', function () { check(true); }, 'alt'), h('p', { class: 'dim small', id: 'progress' }));
+        update ? btn('Jetzt aktualisieren', install) : btn('Nach Update suchen', function (e) { var b = e.currentTarget; b.disabled = true; b.textContent = 'Ich frage bei GitHub nach …'; check(true).then(function () { b.disabled = false; b.textContent = 'Nach Update suchen'; }); }, 'alt'));
     }
   };
   function designs() {
@@ -452,16 +452,91 @@
       else if (loud) toast('Du hast die neueste Version.');
     }, function (e) { if (loud) toast(errText(e)); });
   }
+
+  /* ---------- Update sichtbar machen ---------- */
+  function size(b) { return b >= 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(b ? 1 : 0, Math.round(b / 1e3)) + ' KB'; }
+  function secs(ms) { return (ms / 1000).toFixed(1).replace('.', ',') + ' s'; }
   function install() {
-    if (top() !== settings) push(settings);
-    window.App.progress('Update wird geladen …');
-    nat('installUpdate').then(function () { window.App.progress('Bitte die Installation bestätigen.'); }, function (e) { window.App.progress(''); toast('Update fehlgeschlagen: ' + errText(e)); });
+    if (top().updating) return;
+    var names = { connect: 'Verbindung zu GitHub', load: 'Herunterladen', check: 'Datei prüfen', install: 'Installieren' }, order = Object.keys(names);
+    var rows, bar, fill, signal, foot, st, ticker, dead = false;
+    var screen = {
+      updating: true,
+      leave: function () { dead = true; clearInterval(ticker); nat('cancelUpdate'); return true; },
+      draw: function () {
+        rows = {};
+        var list = h('ol', { class: 'ablauf' });
+        order.forEach(function (k) {
+          var note = h('span', { class: 'small dim' }), li = h('li', {}, h('span', { class: 'punkt', 'aria-hidden': 'true' }), h('div', {}, h('b', {}, names[k]), note));
+          if (k === 'load') { fill = h('i'); bar = h('div', { class: 'balken', role: 'progressbar', 'aria-label': 'Fortschritt', 'aria-valuemin': 0, 'aria-valuemax': 100 }, fill); li.lastChild.append(bar); }
+          rows[k] = { li: li, note: note }; list.append(li);
+        });
+        signal = h('p', { class: 'note small', role: 'status', 'aria-live': 'polite', hidden: true }); foot = h('div');
+        view.append(h('div', { class: 'bar' }, iconBtn('back', 'Zurück', back)), h('h1', {}, 'Update' + (update ? ' auf ' + update.versionName : '')), list, signal, foot);
+        begin();
+      }
+    };
+    function mark(k, state, text) { rows[k].li.className = state; if (text != null) rows[k].note.textContent = text; }
+    function warn(t) { signal.hidden = !t; signal.textContent = t || ''; }
+    function buttons() { foot.textContent = ''; foot.append.apply(foot, arguments); }
+    function begin() {
+      st = { now: 'connect', last: Date.now(), from: 0, net: '', got: 0, total: 0 };
+      order.forEach(function (k) { mark(k, '', ''); });
+      width(0); warn(''); mark('connect', 'an', 'Wird aufgebaut …');
+      buttons(btn('Abbrechen', back, 'alt'));
+      clearInterval(ticker); ticker = setInterval(tick, 500);
+      nat('installUpdate').catch(function (e) { if (!dead) stopped(e); });
+    }
+    function width(p) { fill.style.width = p + '%'; bar.setAttribute('aria-valuenow', Math.round(p)); }
+    function tick() {
+      if (dead || (st.now !== 'connect' && st.now !== 'load')) return;
+      var quiet = Date.now() - st.last;
+      if (st.net === 'aus') warn('Kein Internet. Schalte WLAN oder mobile Daten ein, ich versuche es weiter.');
+      else if (quiet > 3000) warn('Seit ' + Math.round(quiet / 1000) + ' Sekunden kommt nichts an. Wahrscheinlich ist der Empfang gerade schlecht.');
+      else if (st.speed && st.speed < 30000 && st.total - st.got > 60000) warn('Schwacher Empfang, es geht nur langsam voran.');
+      else if (!st.again) warn('');
+    }
+    window.App.update = function (u) {
+      if (dead || top() !== screen) return;
+      if (u.net) st.net = u.net;
+      if (u.phase !== 'retry') { st.last = Date.now(); if (u.phase !== 'connect') st.again = false; }
+      if (u.phase === 'connect') mark('connect', 'an', u.net === 'aus' ? 'Kein Internet' : 'Wird aufgebaut über ' + u.net + ' …');
+      else if (u.phase === 'retry') { st.again = true; st.last = Date.now(); st.from = 0; warn((st.net === 'aus' ? 'Kein Internet.' : 'Die Verbindung ist abgerissen.') + ' Versuch ' + u.attempt + ' von ' + u.of + ' …' + (st.got ? ' Schon geladene Daten bleiben erhalten.' : '')); }
+      else if (u.phase === 'connected') { mark('connect', 'ok', (u.net === 'aus' ? 'Verbunden' : u.net) + ' · Antwort nach ' + secs(u.ms)); st.now = 'load'; mark('load', 'an', u.size ? 'Noch ' + size(u.size) : 'Startet …'); warn(''); }
+      else if (u.phase === 'load') {
+        var now = Date.now();
+        if (!st.begin) st.begin = now;
+        if (!st.from) { st.from = now; st.base = u.got; }
+        st.got = u.got; st.total = u.total;
+        var t = now - st.from; st.speed = t > 400 ? (u.got - st.base) / t * 1000 : 0;
+        var left = u.total - u.got;
+        width(u.total ? Math.min(100, u.got / u.total * 100) : 0);
+        mark('load', 'an', size(u.got) + (u.total ? ' von ' + size(u.total) : '') + (st.speed ? ' · ' + size(st.speed) + '/s' : '') + (left > 0 ? ' · noch ' + size(left) + (st.speed > 1 && left / st.speed >= 2 ? ', etwa ' + Math.ceil(left / st.speed) + ' s' : '') : ''));
+      }
+      else if (u.phase === 'check') { st.now = 'check'; warn(''); width(100); mark('load', 'ok', u.have ? size(u.size) + ' · war schon geladen' : size(u.size) + ' geladen' + (st.begin ? ' in ' + secs(Date.now() - st.begin) : '')); mark('check', 'an', 'Läuft …'); }
+      else if (u.phase === 'install') { st.now = 'install'; mark('check', 'ok', 'Vollständig und unverändert'); mark('install', 'an', 'Wird an Android übergeben …'); buttons(); }
+      else if (u.phase === 'ask') {
+        mark('install', 'an', 'Android fragt dich jetzt, ob du aktualisieren willst.');
+        warn('Nach dem Bestätigen schließt sich Reelzept kurz. Öffne es danach einfach wieder, deine Rezepte bleiben erhalten.');
+        buttons(btn('Frage noch einmal öffnen', begin, 'alt'));
+      }
+      else if (u.phase === 'declined') { mark('install', 'fehler', 'Nicht bestätigt'); warn('Die Installation wurde abgebrochen. Das Update ist schon geladen, du kannst es jederzeit nachholen.'); buttons(btn('Jetzt installieren', begin)); }
+      else if (u.phase === 'refused') { mark('install', 'fehler', 'Von Android abgelehnt'); warn(u.why || 'Android nennt keinen Grund.'); buttons(btn('Noch einmal versuchen', begin)); }
+    };
+    function stopped(e) {
+      clearInterval(ticker);
+      mark(st.now, 'fehler', st.got && st.now === 'load' ? 'Bei ' + size(st.got) + (st.total ? ' von ' + size(st.total) : '') + ' abgebrochen' : 'Nicht geklappt');
+      var m = String(e.message);
+      warn(m === 'offline' ? 'Keine Verbindung zu GitHub. Prüfe WLAN oder mobile Daten.' : m === 'timeout' ? 'GitHub antwortet nicht. Der Empfang ist wahrscheinlich zu schlecht, versuche es an einer besseren Stelle.' : errText(e));
+      buttons(btn('Noch einmal versuchen', begin));
+    }
+    push(screen);
   }
 
   /* ---------- Start ---------- */
   stack = [home];
   nat('info').then(function (i) { info = i; setDark(i.dark); setTheme(i.theme); return nat('load'); }).then(function (d) {
     if (d && Array.isArray(d.recipes)) db = d;
-    render(); takeShared(); check(false);
+    render(); if (info.updated) { toast('Update fertig. Du hast jetzt Version ' + info.version + '.'); party(); } takeShared(); check(false);
   }, function (e) { view.append(h('div', { class: 'empty' }, h('h2', {}, 'Die Rezepte ließen sich nicht laden'), h('p', {}, errText(e)))); });
 })();

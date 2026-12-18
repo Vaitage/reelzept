@@ -19,6 +19,7 @@ const cap = 'TEIL 4 | WINTERSALAT\nDen musst du unbedingt testen!\nREZEPT\nZUTAT
         geminiKey: () => { if (a.key === 'schlecht') throw 'geminikey'; return true; }, findVideo: () => { if (vmode === 'weg') throw 'novideo'; return ['https://video.fbcdn.net/a.mp4']; },
         analyse: () => JSON.stringify({ rezept: vmode !== 'kein', titel: 'Apfel-Streuselkuchen', beschreibung: 'Mit Topfencreme.', portionen: 12, zutaten: [{ gruppe: 'Mürbteig', menge: '', ueblich: '300 g', name: 'Mehl' }, { gruppe: 'Mürbteig', menge: '', ueblich: '1 Prise', name: 'Salz' }, { gruppe: 'Creme', menge: '500 g', name: 'Topfen' }], schritte: ['Mehl und Salz mischen.'] }),
         bringLogin: () => { if (a.password !== 'gut') throw 'login'; return true; }, bringLists: () => [{ listUuid: 'l1', name: 'Zuhause' }, { listUuid: 'l2', name: 'Feier' }],
+        installUpdate: () => { if (window.failUp) throw 'timeout'; return true; },
         checkUpdate: () => ({ versionCode: window.newer || 1, versionName: '1.1', notes: 'Kleine Verbesserungen.' }) }[m] || (() => true);
       setTimeout(() => { try { App.cb(id, true, R()); } catch (e) { App.cb(id, false, e); } }, 30);
     } };
@@ -72,6 +73,20 @@ const cap = 'TEIL 4 | WINTERSALAT\nDen musst du unbedingt testen!\nREZEPT\nZUTAT
 
   await p.evaluate(() => { newer = 2; App.dark(true); }); await tap('Einstellungen'); await tap('Nach Update suchen'); await p.getByText('Version 1.1 ist verfügbar').waitFor(); await p.waitForTimeout(4200); await s('einstellungen-dunkel');
   assert.equal(await p.evaluate(() => App.back()), true); assert.equal(await p.evaluate(() => App.back()), false);
+  // Update-Ablauf
+  await p.evaluate(() => App.dark(false)); await p.evaluate(() => App.back());
+  await tap('Jetzt aktualisieren'); await p.getByText('Wird aufgebaut').waitFor(); const U = u => p.evaluate(u => App.update(u), u);
+  await U({ phase: 'connect', net: 'Mobilfunk' }); await p.getByText('Seit 3 Sekunden kommt nichts an').waitFor(); await s('update-empfang');
+  await U({ phase: 'retry', attempt: 2, of: 4, net: 'aus' }); await p.getByText('Versuch 2 von 4').waitFor(); await p.getByText('Schalte WLAN').waitFor();
+  await U({ phase: 'connected', ms: 420, net: 'Mobilfunk', version: '1.1', size: 2400000 }); await p.getByText('Mobilfunk · Antwort nach 0,4 s').waitFor(); await p.getByText('Noch 2,4 MB').waitFor();
+  await U({ phase: 'load', got: 10000, total: 2400000 }); await p.waitForTimeout(600); await U({ phase: 'load', got: 1200000, total: 2400000 }); await p.getByText('1,2 MB von 2,4 MB').waitFor(); await p.waitForTimeout(250); await s('update-laden');
+  assert.equal(await p.getByRole('progressbar').getAttribute('aria-valuenow'), '50');
+  await U({ phase: 'retry', attempt: 2, of: 6 }); await p.getByText('bleiben erhalten').waitFor();
+  await U({ phase: 'load', got: 2400000, total: 2400000 }); await U({ phase: 'check', size: 2400000 }); await p.getByText('2,4 MB geladen in').waitFor();
+  await U({ phase: 'install' }); await U({ phase: 'ask' }); await p.getByText('Android fragt dich jetzt').waitFor(); await s('update-fertig');
+  await U({ phase: 'declined' }); await p.getByText('Nicht bestätigt').waitFor(); await tap('Jetzt installieren'); await p.getByText('Wird aufgebaut').waitFor();
+  assert.equal(await p.evaluate(() => App.back()), true); assert(await p.evaluate(() => log.some(l => l[0] === 'cancelUpdate')));
+  await p.evaluate(() => failUp = true); await tap('Jetzt aktualisieren'); await p.getByText('Der Empfang ist wahrscheinlich zu schlecht').waitFor(); await s('update-fehler'); await p.evaluate(() => App.back());
   // Design Blümchenwiese
   await p.evaluate(() => App.dark(false)); await tap('Einstellungen'); await s('design-klassisch');
   await p.getByRole('radio', { name: /Blümchenwiese/ }).click(); await p.waitForTimeout(900); await s('design-wechsel');
