@@ -1,6 +1,6 @@
 # Reelzept
 
-Android-App: Rezepte aus geteilten Instagram- und Facebook-Beiträgen als Text speichern und die Zutaten an Bring schicken.
+Android-App: Rezepte aus geteilten Instagram- und Facebook-Beiträgen und von Internetseiten als Text speichern und die Zutaten an Bring schicken.
 
 - **Installieren:** `download/reelzept.apk` auf dem Handy öffnen (ab Android 8).
 - **Updates:** Die App liest `download/version.json` aus diesem Repo und bietet neue Versionen selbst an.

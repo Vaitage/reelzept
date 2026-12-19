@@ -98,7 +98,7 @@
       var list = h('div');
       if (!db.recipes.length) {
         view.append(h('div', { class: 'empty' }, h('h2', {}, say('Hol dir das erste Rezept', 'empty')),
-          h('ol', {}, h('li', {}, 'In Instagram oder Facebook beim Reel auf „Teilen“ tippen.'), h('li', {}, 'In der App-Liste „Reelzept“ wählen.'), h('li', {}, 'Zutaten kurz prüfen und speichern.')),
+          h('ol', {}, h('li', {}, 'In Instagram, Facebook oder auf einer Rezeptseite im Browser auf „Teilen“ tippen.'), h('li', {}, 'In der App-Liste „Reelzept“ wählen.'), h('li', {}, 'Zutaten kurz prüfen und speichern.')),
           h('p', { class: 'dim' }, 'Du kannst auch einen Link oder einen Rezepttext einfügen.')));
       } else {
         var s = h('input', { type: 'search', placeholder: 'Rezept oder Zutat suchen', 'aria-label': 'Suchen', value: query });
@@ -124,7 +124,7 @@
   };
 
   function addSheet() {
-    var d = openSheet(), t = grow(h('textarea', { rows: 4, placeholder: 'Link zum Reel oder kompletter Rezepttext', 'aria-label': 'Link oder Rezepttext' }));
+    var d = openSheet(), t = grow(h('textarea', { rows: 4, placeholder: 'Link zum Reel oder zur Rezeptseite, oder der ganze Rezepttext', 'aria-label': 'Link oder Rezepttext' }));
     d.append(h('h2', {}, 'Rezept hinzufügen'), t, btn('Übernehmen', function () { if (t.value.trim()) { closeSheet(); intake(t.value); } }),
       btn('Leer anlegen', function () { closeSheet(); push(editor(blank())); }, 'alt'));
     t.focus();
@@ -135,7 +135,8 @@
   function cleanUrl(u) {
     u = u.replace(/[)\].,"'»“]+$/, '');
     if (/instagram\.com/i.test(u)) return u.replace(/[?#].*$/, '');
-    return u.replace(/([?&])(?:mibextid|fbclid|igsh|utm_[a-z]+)=[^&#]*/g, '$1').replace(/[?&]+$/, '');
+    u = u.replace(/#:~:text=.*$/, '');
+    return u.replace(/([?&])(?:gclid|srsltid|mibextid|fbclid|igsh|utm_[a-z]+)=[^&#]*/g, '$1').replace(/[?&]+$/, '');
   }
   function takeShared() { nat('takeShared').then(function (t) { if (t) { goHome(); intake(t); } }); }
   function intake(text) {
@@ -157,13 +158,25 @@
     var stop = false, screen = {
       leave: function () { stop = true; nat('cancelPost'); return true; },
       draw: function () {
-        view.append(h('div', { class: 'bar' }, iconBtn('back', 'Abbrechen', back)), h('div', { class: 'empty' }, spinner(), h('h2', {}, say('Ich lese den Beitrag …', 'read')), h('p', { class: 'dim' }, 'Das dauert meist nur ein paar Sekunden.')));
+        view.append(h('div', { class: 'bar' }, iconBtn('back', 'Abbrechen', back)), h('div', { class: 'empty' }, spinner(), h('h2', {}, say(social(url) ? 'Ich lese den Beitrag …' : 'Ich lese die Seite …', 'read')), h('p', { class: 'dim' }, 'Das dauert meist nur ein paar Sekunden.')));
       }
     };
     push(screen);
     nat('readPost', { url: url }).then(function (f) { if (!stop) take(f, url); }, function (e) { if (!stop) replace(failed(url, errText(e))); });
   }
+  function social(u) { return /^https?:\/\/(?:[^\/]+\.)?(?:instagram\.com|facebook\.com|fb\.watch|fb\.me)(?:\/|$)/i.test(u || ''); }
+  /* Rezept von einer Internetseite */
+  function takePage(found, url) {
+    var p = P.fromPage(found), real = /^https?:/.test(found.url || '') ? cleanUrl(found.url) : url;
+    if (!p.ingredients.length) return replace(failed(url, '', p));
+    var have = db.recipes.find(function (r) { return r.url === real; });
+    if (have) { goHome(); push(detail(have.id)); toast('Dieses Rezept hast du schon.'); return; }
+    var r = Object.assign(blank(), p, { url: real, author: found.site, isNew: true });
+    replace(editor(r));
+    picture(r, found);
+  }
   function take(found, url) {
+    if (found.site) return takePage(found, url);
     var p = P.parse(P.pickText(found), { author: found.author });
     if (found.url && !/\/login|\/embed\/|checkpoint/.test(found.url)) found.real = found.url.replace(/[?&](?:mibextid|fbclid|igsh|rdid|share_url)=[^#]*/, '');
     found.link = url;
@@ -218,17 +231,19 @@
       h('div', { class: 'gap' }), h('p', { class: 'dim small' }, 'Das Video wird zu Google hochgeladen und nach der Auswertung gelöscht. In der Gratis-Stufe darf Google Inhalte zur Verbesserung seiner Produkte nutzen. Teile also keine privaten Videos. Der Schlüssel bleibt verschlüsselt auf dem Handy.'));
   }
   function failed(url, why, p, found, title, tried) {
+    var page = url && !social(url);
     return {
       draw: function () {
         view.append(h('div', { class: 'bar' }, iconBtn('back', 'Zurück', back)), h('div', { class: 'empty' },
-          h('h2', {}, title || (tried ? 'Das Video ließ sich nicht auswerten' : why ? 'Der Beitrag ließ sich nicht lesen' : 'Keine Zutaten im Beitragstext')),
-          h('p', {}, why || (title ? 'Vielleicht steht es in den Kommentaren.' : 'Vielleicht wird das Rezept nur im Video gesagt.')),
+          h('h2', {}, title || (tried ? 'Das Video ließ sich nicht auswerten' : why ? (page ? 'Die Seite ließ sich nicht lesen' : 'Der Beitrag ließ sich nicht lesen') : page ? 'Kein Rezept auf dieser Seite erkannt' : 'Keine Zutaten im Beitragstext')),
+          h('p', {}, why || (title ? 'Vielleicht steht es in den Kommentaren.' : page ? 'Vielleicht ist es eine Übersicht mit mehreren Rezepten, oder die Seite zeigt das Rezept erst nach einer Anmeldung.' : 'Vielleicht wird das Rezept nur im Video gesagt.')),
           found ? btn(tried || title ? 'Noch einmal versuchen' : 'Video auswerten', function () { watch(found, p, true); }) : null,
           tried ? h('p', { class: 'note small' }, 'Ausweg: Nimm das Reel mit der Bildschirmaufnahme samt Ton auf und teile die Aufnahme mit Reelzept.') : null,
-          url ? h('p', { class: 'dim' }, 'Steht das Rezept doch im Text? Öffne den Beitrag, klappe den Text mit „mehr“ auf und tippe oben auf „Text übernehmen“. Du kannst auch nur das Rezept markieren.') : null,
-          url && btn('Beitrag öffnen', function () {
+          page ? h('p', { class: 'dim' }, 'Siehst du das Rezept auf der Seite? Öffne sie, markiere Zutaten und Zubereitung mit dem Finger und tippe oben auf „Text übernehmen“.') : url ? h('p', { class: 'dim' }, 'Steht das Rezept doch im Text? Öffne den Beitrag, klappe den Text mit „mehr“ auf und tippe oben auf „Text übernehmen“. Du kannst auch nur das Rezept markieren.') : null,
+          url && btn(page ? 'Seite öffnen' : 'Beitrag öffnen', function () {
             nat('openPost', { url: url }).then(function (f) {
               if (!f) return;
+              if (f.site && !f.selection) { var w = P.fromPage(f); if (w.ingredients.length) return takePage(f, url); }
               var q = f.selection ? P.parse(f.selection, { author: f.author }) : P.parse(P.pickText(f), { author: f.author });
               if (!q.ingredients.length && !f.selection) return toast('Auch hier keine Zutaten gefunden. Markiere das Rezept und versuche es noch einmal.');
               var r = Object.assign(blank(), q, { url: url, author: f.author || '', isNew: true });

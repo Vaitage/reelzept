@@ -132,5 +132,24 @@ const cap = 'TEIL 4 | WINTERSALAT\nDen musst du unbedingt testen!\nREZEPT\nZUTAT
   assert.deepEqual(v.videos, ['https://x.cdninstagram.com/v.mp4?c=1&d=2']);
   await p.addScriptTag({ url: 'parser.js' });
   assert.match(await p.evaluate(r => Parser.pickText(r), r), /^Pizza 200 g Mehl 100 ml Wasser 1 TL Salz Alles kneten/);
+  // Rezeptseiten im Internet
+  const ld = o => '<script type="application/ld+json">' + JSON.stringify(o) + '</script>';
+  let w = await page('https://www.kochseite.de/rezept/1?x=1', '<title>T</title><h1>Käsekuchen</h1>' + ld({ '@type': 'WebSite', name: 'x' }) + ld({ '@graph': [{ '@type': 'WebPage' }, { '@type': ['Recipe', 'NewsArticle'], name: 'K&auml;sekuchen &amp; Streusel', image: [{ '@type': 'ImageObject', url: '/bild.jpg' }], recipeYield: ['4', '4 Portionen'], totalTime: 'PT45M', recipeIngredient: ['200&nbsp;g Mehl', '2 Eier'], recipeInstructions: [{ '@type': 'HowToSection', name: 'Teig', itemListElement: [{ '@type': 'HowToStep', text: '<p>Mehl sieben.</p>' }] }, { '@type': 'HowToStep', name: 'Backen.' }] }] }));
+  assert(w.ready); assert.equal(w.image, 'https://www.kochseite.de/bild.jpg'); assert.deepEqual(w.recipe.steps, ['Teig:', 'Mehl sieben.', 'Backen.']); assert.equal(w.recipe.name, 'Käsekuchen & Streusel'); assert.equal(w.recipe.ingredients[0], '200 g Mehl');
+  const good = w;
+  w = await page('https://kaputt.de/r', '<script type="application/ld+json">{"@type":"Recipe","name":"Zeilen\numbruch","recipeIngredient":["1 Ei",],"recipeInstructions":"Eins.\\nZwei."}</script>'); assert.deepEqual(w.recipe.steps, ['Eins.', 'Zwei.']);
+  w = await page('https://alt.de/r', '<div itemscope itemtype="http://schema.org/Recipe"><h2 itemprop="name">Suppe</h2><ul><li itemprop="recipeIngredient"><b>1 l</b> <span>Wasser</span></li></ul><div itemprop="recipeInstructions"><p>Kochen.</p><p>Essen.</p></div></div>'); assert.deepEqual([w.recipe.name, w.recipe.ingredients, w.recipe.steps], ['Suppe', ['1 l Wasser'], ['Kochen.', 'Essen.']]);
+  await page('https://blog.de/r', '<nav>Zutaten A-Z</nav><h1>Mamas Gulasch</h1><p>Mein Opa mochte 3 Dinge.</p><article><h3>Zutaten für 4 Personen</h3><table><tr><td>500 g</td><td>Rindfleisch</td></tr><tr><td>3</td><td>Zwiebeln</td></tr></table><h3>Zubereitung</h3><p>Fleisch anbraten.</p><p>Zwei Stunden schmoren.</p></article><footer>Impressum 12345 Berlin</footer>');
+  assert.equal((await q.evaluate(ex)).ready, false); await q.waitForTimeout(2100); w = await q.evaluate(ex); assert(w.ready);
+  let g = await p.evaluate(w => { const r = Parser.fromPage(w); return [r.title, r.servings, r.ingredients.map(i => Parser.fmtQty(i) + ' ' + i.name), r.steps]; }, w);
+  assert.deepEqual(g, ['Mamas Gulasch', 4, ['500 g Rindfleisch', '3 Zwiebeln'], ['Fleisch anbraten.', 'Zwei Stunden schmoren.']]);
+  // ganzer Weg: im Browser geteilt, mit Titel und Textmarke
+  await p.setViewportSize({ width: 390, height: 800 });
+  const serve = async v => p.evaluate(v => { const o = Native.call; Native.call = (id, m, a) => m === 'readPost' ? setTimeout(() => App.cb(id, true, v), 20) : o(id, m, a); }, v);
+  await serve(good); await share('Käsekuchen mit Streuseln – das beste Rezept von Oma\nhttps://www.kochseite.de/rezept/1?x=1&utm_source=share#:~:text=Mehl'); await p.getByText('Kurz prüfen').waitFor(); await p.waitForTimeout(150); await s('webseite');
+  assert.equal(await p.locator('#f1').inputValue(), 'Käsekuchen & Streusel'); assert.equal(await p.locator('#f3').inputValue(), '4'); assert.equal(await p.getByText('Stattdessen das Video').count(), 0);
+  await tap('Speichern'); await p.getByText('www.kochseite.de').or(p.getByText('kochseite.de')).first().waitFor();
+  await share('https://www.kochseite.de/rezept/1?x=1'); await p.getByText('hast du schon').waitFor();
+  await serve({ site: 'leer.de', url: 'https://leer.de/', heading: 'Übersicht', page: '' }); await share('https://leer.de/'); await p.getByText('Kein Rezept auf dieser Seite erkannt').waitFor(); assert.equal(await p.getByText('Video auswerten').count(), 0); await s('webseite-leer');
   assert.deepEqual(errs, []); console.log('Oberfläche: alles in Ordnung'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

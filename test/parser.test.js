@@ -101,6 +101,13 @@ t('Videoantwort: fehlende Mengen bleiben leer, Schätzung nur auf Wunsch', () =>
   assert.equal(P.fromVideo('{"rezept":false}'), null); assert.equal(P.fromVideo('Unsinn'), null); assert.equal(P.fromVideo('{"zutaten":[]}'), null);
 });
 
+t('Rezeptseite mit Rezeptdaten', () => {
+  const r = P.fromPage({ heading: 'x', recipe: { name: 'Omas Käsekuchen', description: 'Cremig.', yield: '12 | 12 Stücke', time: 'PT1H30M', ingredients: ['200 g Mehl', '1.000 g Quark', '0.5 TL Backpulver', '1 Pck. Vanillezucker', 'n. B. Salz und Pfeffer', 'Zucker 150 g', '2 Zwiebel(n)', 'Für die Streusel:', '100 g Butter , kalt', 'evtl. Zimt'], steps: ['Für den Teig:', 'Alles verkneten.', '2. Backen.'] } });
+  assert.deepEqual(r.ingredients.map(i => i.group + '/' + line(i)), ['/200 g Mehl', '/1000 g Quark', '/½ TL Backpulver', '/1 Pck. Vanillezucker', '/Salz', '/Pfeffer', '/150 g Zucker', '/2 Zwiebel(n)', 'Streusel/100 g Butter , kalt', 'Streusel/evtl. Zimt']);
+  assert.equal(r.servings, 12); assert.equal(r.notes, 'Gesamtzeit: 1 Std. 30 Min.'); assert.deepEqual(r.steps, ['Für den Teig:', 'Alles verkneten.', 'Backen.']);
+  const b = P.toBring(r.ingredients, 1, catalog); assert.equal(b.find(x => x.label === 'Quark').spec, '1 kg'); assert.equal(b.find(x => /^Butter/.test(x.label)).spec, '100 g'); assert(b.some(x => x.label === 'Zwiebeln'));
+});
+
 t('Kein Rezept im Text', () => {
   const r = run('Was man mit Blätterteig alles machen kann. #food');
   assert.equal(r.ingredients.length, 0);

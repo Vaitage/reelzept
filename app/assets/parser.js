@@ -67,7 +67,9 @@
   }
 
   function toNumber(s) {
-    s = String(s).trim().replace(',', '.');
+    s = String(s).trim();
+    if (/^\d{1,3}\.\d{3}$/.test(s) && s[0] !== '0') return +s.replace('.', ''); // 1.000 g
+    s = s.replace(',', '.');
     var m = s.match(/^(\d+)\s+(\d)\/(\d)$/);
     if (m) return +m[1] + m[2] / m[3];
     m = s.match(/^(\d+)\/(\d+)$/);
@@ -397,6 +399,40 @@
     });
   }
 
+  /* ---------- Rezeptseiten ---------- */
+  function duration(t) {
+    var m = String(t || '').match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?/i);
+    if (!m) return '';
+    var min = (+m[1] || 0) * 1440 + (+m[2] || 0) * 60 + (+m[3] || 0), h = Math.floor(min / 60);
+    return !min ? '' : min < 60 ? min + ' Min.' : h + ' Std.' + (min % 60 ? ' ' + min % 60 + ' Min.' : '');
+  }
+  function siteLine(l) { // "n. B. Salz", "Salz, n. B.", "evtl. Chili"
+    return fixText(l).replace(/^\s*n\.\s?B\.\s*/i, '').replace(/[,\s(]*\b(?:n\.\s?B\.|nach (?:Bedarf|Belieben))\)?\s*$/i, '').replace(/\s+/g, ' ').trim();
+  }
+  function fromPage(f) {
+    var p, r = f.recipe;
+    if (r && r.ingredients.length) {
+      var group = '', items = [];
+      r.ingredients.forEach(function (l) {
+        l.split('\n').forEach(function (x) {
+          x = siteLine(x);
+          if (!x) return;
+          if (/:$/.test(x) && !hasQty(x)) { group = x.replace(/:$/, '').replace(/^für\s+(?:den|die|das)\s+/i, '').trim(); return; }
+          splitPlain(x).forEach(function (y) { var it = parseIngredient(y); if (it && it.name) { it.group = group; items.push(it); } });
+        });
+      });
+      var n = (String(r.yield || '').match(/\d+/) || [])[0], time = duration(r.time);
+      p = { title: cleanTitle(fixText(r.name || f.heading || '')) || 'Neues Rezept', description: fixText(r.description || ''), servings: n && +n < 100 ? +n : null, ingredients: items,
+        steps: splitSteps(r.steps.map(fixText)), notes: time ? 'Gesamtzeit: ' + time : '', tags: [] };
+    } else {
+      p = parse(f.page || '');
+      p.title = cleanTitle(fixText(f.heading || '')) || p.title;
+      p.description = fixText(f.description || '');
+    }
+    if (p.description.length > 400) p.description = p.description.slice(0, 397).replace(/\s+\S*$/, '') + ' …';
+    return p;
+  }
+
   /* Aus mehreren Textfunden einer Seite den Beitragstext wählen */
   function pickText(found) {
     var base = stripWrapper(fixText(found.description || '')) || stripWrapper(fixText(found.title || ''));
@@ -414,6 +450,6 @@
 
   root.Parser = {
     parse: parse, parseIngredient: parseIngredient, ingredientsToText: ingredientsToText, textToIngredients: textToIngredients,
-    fmtQty: fmtQty, toBring: toBring, videoPrompt: videoPrompt, fromVideo: fromVideo, withUsual: withUsual, pickText: pickText, fixText: fixText
+    fmtQty: fmtQty, toBring: toBring, fromPage: fromPage, videoPrompt: videoPrompt, fromVideo: fromVideo, withUsual: withUsual, pickText: pickText, fixText: fixText
   };
 })(typeof window !== 'undefined' ? window : globalThis);

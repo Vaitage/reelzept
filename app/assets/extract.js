@@ -3,10 +3,11 @@
     var out = '';
     (function walk(n) {
       if (n.nodeType === 3) { out += n.nodeValue.replace(/\s+/g, ' '); return; }
-      if (n.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(n.tagName) || (skip && n.matches(skip))) return;
+      if (n.nodeType !== 1 || /^(SCRIPT|STYLE|NOSCRIPT|BUTTON|SELECT|IFRAME|NAV|FOOTER|FORM)$/.test(n.tagName) || (skip && n.matches(skip))) return;
       if (n.tagName === 'BR') { out += '\n'; return; }
       if (n.tagName === 'IMG') { out += n.alt && n.alt.length < 6 ? n.alt : ''; return; }
-      var block = /^(DIV|P|LI|H1|H2|H3)$/.test(n.tagName);
+      if (/^(TD|TH|SPAN|DD)$/.test(n.tagName) && out && !/\s$/.test(out)) out += ' ';
+      var block = /^(DIV|P|LI|H[1-6]|TR|UL|OL|SECTION|ARTICLE|DT|LABEL)$/.test(n.tagName);
       if (block && out && !/\n$/.test(out)) out += '\n';
       for (var c = n.firstChild; c; c = c.nextSibling) walk(c);
       if (block && !/\n$/.test(out)) out += '\n';
@@ -15,6 +16,85 @@
   }
   function meta(p) { var m = document.querySelector('meta[property="' + p + '"],meta[name="' + p + '"]'); return m ? m.content || '' : ''; }
   var r = { title: meta('og:title') || document.title, description: meta('og:description') || meta('description'), image: meta('og:image'), author: '', caption: '', texts: [], selection: String(window.getSelection() || ''), videos: [], url: location.href, ready: false };
+  var social = /(^|\.)(instagram\.com|facebook\.com|fb\.watch)$/.test(location.hostname);
+
+  /* ---------- Rezeptseiten im Internet ---------- */
+  function plain(s) { // Rezeptdaten enthalten oft HTML und Zeichenkürzel wie &amp;
+    if (s == null || typeof s === 'object') return '';
+    s = String(s).replace(/<\s*(?:br|\/p|\/li|\/div)[^>]*>/gi, '\n');
+    for (var k = 0; k < 2 && /[<&]/.test(s); k++) s = new DOMParser().parseFromString(s, 'text/html').body.textContent;
+    return s.replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n\s*/g, '\n').trim();
+  }
+  function list(x) { return x == null ? [] : Array.isArray(x) ? x : [x]; }
+  function kind(o, t) { return list(o && o['@type']).some(function (k) { return String(k).replace(/^.*[\/#:]/, '') === t; }); }
+  function findRecipe(o, deep) {
+    if (!o || typeof o !== 'object' || deep > 6) return null;
+    if (kind(o, 'Recipe') && (o.recipeIngredient || o.ingredients)) return o;
+    var v = Array.isArray(o) ? o : ['@graph', 'mainEntity', 'mainEntityOfPage', 'itemListElement', 'item', 'hasPart'].map(function (k) { return o[k]; });
+    for (var k = 0; k < v.length; k++) { var f = findRecipe(v[k], deep + 1); if (f) return f; }
+    return null;
+  }
+  function steps(x, out) {
+    list(x).forEach(function (s) {
+      if (typeof s === 'string') plain(s).split('\n').forEach(function (l) { if (l.trim()) out.push(l.trim()); });
+      else if (s && s.itemListElement) { if (s.name && kind(s, 'HowToSection')) out.push(plain(s.name).replace(/:?$/, ':')); steps(s.itemListElement, out); }
+      else if (s && (s.text || s.name || s.description)) steps(plain(s.text || s.description || s.name), out);
+    });
+    return out;
+  }
+  function picUrl(x) { x = list(x)[0]; if (x && typeof x === 'object') x = x.url || x.contentUrl || x['@id']; x = list(x)[0]; try { return x ? new URL(x, location.href).href : ''; } catch (e) { return ''; } }
+  function pageRecipe() {
+    var found = null;
+    [].forEach.call(document.querySelectorAll('script[type*="ld+json"]'), function (s) {
+      if (found) return;
+      var t = s.textContent.trim().replace(/^<!--|-->$/g, '').replace(/^\s*\/\/<!\[CDATA\[|\/\/\]\]>\s*$/g, ''), j;
+      try { j = JSON.parse(t); } catch (e) { try { j = JSON.parse(t.replace(/[\u0000-\u001f]+/g, ' ').replace(/,\s*([}\]])/g, '$1')); } catch (e2) { return; } }
+      found = findRecipe(j, 0);
+    });
+    if (found) return {
+      name: plain(found.name), description: plain(found.description), yield: list(found.recipeYield).concat(list(found.yield)).map(plain).join(' | '),
+      ingredients: list(found.recipeIngredient || found.ingredients).map(plain).filter(Boolean), steps: steps(found.recipeInstructions, []),
+      time: plain(found.totalTime) || plain(found.cookTime), image: picUrl(found.image) || r.image
+    };
+    var box = document.querySelector('[itemtype*="schema.org/Recipe"]');
+    if (!box) return null;
+    function all(p) { return [].slice.call(box.querySelectorAll('[itemprop~="' + p + '"]')); }
+    function one(p) { var e = all(p)[0]; return e ? (e.getAttribute('content') || e.getAttribute('datetime') || text(e)) : ''; }
+    var ing = all('recipeIngredient').concat(all('ingredients')).map(function (e) { return (e.getAttribute('content') || text(e)).replace(/\s+/g, ' ').trim(); }).filter(Boolean), im = all('image')[0];
+    if (!ing.length) return null;
+    return { name: one('name').split('\n')[0], description: one('description'), yield: one('recipeYield'), ingredients: ing, steps: all('recipeInstructions').reduce(function (a, e) { return steps(text(e), a); }, []), time: one('totalTime'), image: im ? picUrl(im.content || im.src || im.href) : r.image };
+  }
+  // Seiten ohne Rezeptdaten: Bereich rund um die sichtbare Überschrift „Zutaten“ nehmen
+  function pageText() {
+    var h = document.querySelectorAll('h1,h2,h3,h4,h5,h6,strong,b,p,div,span,th'), num = /(?:^|\s)(?:\d|½|¼|¾)/g;
+    for (var k = 0; k < h.length && k < 15000; k++) {
+      var t = h[k].textContent.trim();
+      if (t.length > 60 || !/^(?:die )?(?:zutaten|ingredients)(?![a-zäöü])/i.test(t)) continue;
+      var e = h[k], best = null;
+      while ((e = e.parentElement) && e !== document.documentElement) {
+        var x = text(e);
+        if (x.length > 15000) break;
+        if (!best && (x.match(num) || []).length >= 2 && x.split('\n').length >= 3) best = x;
+        if (best && /(?:^|\n)\s*(?:zubereitung|anleitung|und so|instructions|directions|method|so geht)/i.test(x)) { best = x; break; }
+      }
+      if (best) return best.slice(best.search(/(?:die )?(?:zutaten|ingredients)/i));
+    }
+    return '';
+  }
+  if (!social) {
+    var h1 = document.querySelector('h1');
+    r.site = location.hostname.replace(/^www\./, '');
+    r.heading = (h1 && h1.textContent.replace(/\s+/g, ' ').trim()) || r.title;
+    r.recipe = pageRecipe();
+    if (r.recipe) { r.image = r.recipe.image || r.image; r.ready = document.readyState !== 'loading'; return r; }
+    if (document.readyState === 'loading') return r;
+    r.page = pageText();
+    var now = Date.now(); // manche Seiten bauen das Rezept erst nach dem Laden auf
+    window.reelzeptSince = window.reelzeptSince || now;
+    r.ready = document.readyState === 'complete' && now - window.reelzeptSince > (r.page ? 2000 : 7000);
+    return r;
+  }
+
   var insta = /(^|\.)instagram\.com$/.test(location.hostname);
   var cap = insta && document.querySelector('.Caption');
   if (cap) {

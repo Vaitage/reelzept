@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4",
-  "notes": "Zwei neue Designs: Sternenzelt mit Sonne, Mond und Sternen und Zauberwald mit Regenbogen, Einhorn und Fee. Du findest sie in den Einstellungen.",
-  "sha256": "4d30a1d551af475ec7516bf40319d56163fa90300f145e4759b256e1f5317878",
-  "size": 124648
+  "versionCode": 6,
+  "versionName": "1.5",
+  "notes": "Neu: Rezepte von Internetseiten einlesen. Im Browser auf Teilen tippen und Reelzept wählen.",
+  "sha256": "f98ef6a876f61c4500814e3c4a4ef41899e1683ac2b25c25bb4899132a57ce81",
+  "size": 128744
 }
